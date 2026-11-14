@@ -49,7 +49,12 @@ homebrew_casks:
     directory: Casks
     homepage: https://exodus.host
     description: CLI and MCP server for exodus.host servers
-    skip_upload: auto
+    # Not pushed from here: the workflow in exodushost/homebrew-tap fetches
+    # exodus.rb from the latest release (the org doesn't allow deploy keys).
+    skip_upload: true
+    repository:
+      owner: exodushost
+      name: homebrew-tap
     caveats: |
       Начало работы:
         exodus login            # вход через браузер
@@ -61,17 +66,6 @@ homebrew_casks:
           on_macos do
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/exodus"]
           end
-    repository:
-      owner: exodushost
-      name: homebrew-tap
-      branch: main
-      git:
-        url: git@github.com:exodushost/homebrew-tap.git
-        private_key: "{{ .Env.TAP_DEPLOY_KEY }}"
-    commit_author:
-      name: exodus.host releases
-      email: support@exodus.host
-    commit_msg_template: "exodus {{ .Tag }}"
 
 changelog:
   use: github

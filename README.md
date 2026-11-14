@@ -173,7 +173,7 @@ go test ./...
 go run . --help
 ```
 
-Релиз выпускается тегом `vX.Y.Z`: GitHub Actions запускает goreleaser. Он собирает архивы для macOS, Linux и Windows, обновляет cask в [exodushost/homebrew-tap](https://github.com/exodushost/homebrew-tap) и прикладывает к релизу скиллы и `.mcpb`.
+Релиз выпускается тегом `vX.Y.Z`. GitHub Actions запускает goreleaser, и он собирает архивы для macOS, Linux и Windows. К релизу прикладываются Homebrew cask `exodus.rb`, скиллы и `.mcpb`. Tap [exodushost/homebrew-tap](https://github.com/exodushost/homebrew-tap) забирает cask в течение часа. Чтобы обновить его сразу, выполните `gh workflow run update.yml --repo exodushost/homebrew-tap`.
 
 ## Лицензия
 
