@@ -1,0 +1,77 @@
+# Release: push a vX.Y.Z tag; .github/workflows/release.yml runs this.
+# Archive names are fixed (no version) because https://exodus.host/install.sh
+# downloads releases/latest/download/exodus_<os>_<arch>.tar.gz.
+version: 2
+project_name: exodus
+
+before:
+  hooks:
+    - go mod tidy
+    - sh scripts/skill-zips.sh
+
+builds:
+  - id: exodus
+    binary: exodus
+    env:
+      - CGO_ENABLED=0
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/exodushost/exodus/internal/core.Version={{ .Version }}
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: exodus
+    name_template: "exodus_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+release:
+  extra_files:
+    # Skills for Claude Desktop: Customize → Skills → Upload.
+    - glob: build/skills/*.zip
+
+homebrew_casks:
+  - name: exodus
+    ids: [exodus]
+    binaries: [exodus]
+    directory: Casks
+    homepage: https://exodus.host
+    description: CLI and MCP server for exodus.host servers
+    skip_upload: auto
+    caveats: |
+      Начало работы:
+        exodus login            # вход через браузер
+        exodus agents install   # MCP и скиллы для Claude Code, Codex, Cursor, Claude Desktop
+    hooks:
+      post:
+        # The binary isn't notarized; brew would otherwise leave it quarantined.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/exodus"]
+          end
+    repository:
+      owner: exodushost
+      name: homebrew-tap
+      branch: main
+      git:
+        url: git@github.com:exodushost/homebrew-tap.git
+        private_key: "{{ .Env.TAP_DEPLOY_KEY }}"
+    commit_author:
+      name: exodus.host releases
+      email: support@exodus.host
+    commit_msg_template: "exodus {{ .Tag }}"
+
+changelog:
+  use: github

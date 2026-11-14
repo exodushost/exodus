@@ -1,0 +1,34 @@
+# Builds a release when a v* tag is pushed. Secret TAP_DEPLOY_KEY: private
+# half of a write deploy key on exodushost/homebrew-tap.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  goreleaser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+      - name: Claude Desktop bundles (.mcpb)
+        # Optional extra: the release stands without them.
+        continue-on-error: true
+        run: |
+          sh scripts/mcpb.sh "$GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" build/mcpb/*.mcpb --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

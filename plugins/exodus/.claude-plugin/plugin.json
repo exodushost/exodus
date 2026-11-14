@@ -1,0 +1,15 @@
+{
+  "name": "exodus",
+  "displayName": "exodus.host",
+  "version": "0.1.0",
+  "description": "Create exodus.host servers, connect over SSH, run commands and deploy projects. Bundles the exodus MCP server (requires the exodus CLI: brew install exodushost/tap/exodus) and skills.",
+  "author": {
+    "name": "exodus.host",
+    "email": "support@exodus.host",
+    "url": "https://exodus.host"
+  },
+  "homepage": "https://github.com/exodushost/exodus",
+  "repository": "https://github.com/exodushost/exodus",
+  "license": "MPL-2.0",
+  "keywords": ["vps", "hosting", "deploy", "ssh", "exodus"]
+}

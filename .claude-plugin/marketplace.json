@@ -1,0 +1,17 @@
+{
+  "name": "exodus",
+  "owner": {
+    "name": "exodus.host",
+    "email": "support@exodus.host"
+  },
+  "metadata": {
+    "description": "exodus.host: VPS servers for Claude Code — create, connect over SSH, deploy"
+  },
+  "plugins": [
+    {
+      "name": "exodus",
+      "source": "./plugins/exodus",
+      "description": "Manage exodus.host servers and deploy projects to them: MCP server (exodus mcp) and skills. Needs the exodus CLI on PATH."
+    }
+  ]
+}
