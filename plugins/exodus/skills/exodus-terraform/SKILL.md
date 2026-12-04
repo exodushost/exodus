@@ -39,9 +39,7 @@ resource "exodus_server" "web" {
   name         = "web"
   region       = "ams"
   image        = "ubuntu-24.04"
-  vcpu         = 1
-  ram_gb       = 1
-  disk_gb      = 20
+  plan         = "lc-1"
   ssh_key_ids  = [exodus_ssh_key.me.id]
   firewall_ids = [exodus_firewall.web.id]
   vpc_id       = exodus_vpc.backend.id
@@ -56,11 +54,11 @@ output "ssh" {
 
 - **Changes that recreate the server** (and destroy its data): `name`, `region`, `image`, `ssh_key_ids`. Point this out in the plan before `apply`.
 - **Changes applied in place:**
-  - `vcpu` and `ram_gb` shut the server down, resize it and start it again;
-  - `disk_gb` can only grow;
+  - `plan` within the same tier (e.g. `lc-1` → `lc-3`): if CPU or RAM change, the server is shut down, moved and started again;
+  - `plan` to another tier or to a smaller disk recreates the server;
   - `firewall_ids` and `vpc_id` change without recreating.
 - `root_password` is known only at creation. It is sensitive.
-- Sizes and regions follow `exodus catalog`.
+- Plans and regions follow `exodus catalog`; `vcpu`, `ram_gb` and `disk_gb` are read-only and come from the plan.
 - **Import existing servers:** `terraform import exodus_server.web <server-id>`. Get the id from `exodus server ls`. Same for keys, firewalls and VPCs.
 - **Money:** every `apply` that adds servers costs money hourly. Show the plan and get the user's yes before `apply`, and before `destroy`.
 - **Provider not found:** if `terraform init` cannot find `exodushost/exodus`, the provider may not be in the public registry yet. Tell the user, and use the `exodus` CLI meanwhile.

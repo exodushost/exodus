@@ -303,53 +303,65 @@ func (s *Session) Authorize(ctx context.Context, srv *api.Server) error {
 	return Explain(s.API.AuthorizeKey(ctx, srv.ID, id))
 }
 
-// ── Sizes ───────────────────────────────────────────────────────────────────
+// ── Plans ───────────────────────────────────────────────────────────────────
 
-// ParseSize reads "vcpu/ram_gb/disk_gb", e.g. "2/4/40".
-func ParseSize(size string) (vcpu, ram, disk int64, err error) {
-	parts := strings.Split(strings.TrimSpace(size), "/")
-	if len(parts) != 3 {
-		return 0, 0, 0, fmt.Errorf("размер %q: нужно vCPU/RAM_ГБ/диск_ГБ, например 2/4/40", size)
-	}
-	nums := make([]int64, 3)
-	for i, p := range parts {
-		n, err := strconv.ParseInt(strings.TrimSpace(p), 10, 64)
-		if err != nil || n <= 0 {
-			return 0, 0, 0, fmt.Errorf("размер %q: %q не положительное целое", size, p)
-		}
-		nums[i] = n
-	}
-	return nums[0], nums[1], nums[2], nil
+// Tiers in display order with their names.
+var Tiers = []struct{ ID, Name, About string }{
+	{"lowcost", "Low Cost", "общие vCPU, порт до 1 Гбит/с"},
+	{"turbo", "Turbo", "vCPU с повышенным приоритетом, порт до 10 Гбит/с"},
+	{"titan", "Titan", "выделенные физические ядра, порт до 10 Гбит/с"},
 }
 
-// CheckSize validates a size against the catalog.
-func CheckSize(cat *api.Catalog, vcpu, ram, disk int64) error {
-	if !contains(cat.VCPUOptions, vcpu) {
-		return fmt.Errorf("vCPU %d недоступно; можно: %s", vcpu, join(cat.VCPUOptions))
-	}
-	if !contains(cat.RAMGBOptions, ram) {
-		return fmt.Errorf("RAM %d ГБ недоступно; можно: %s", ram, join(cat.RAMGBOptions))
-	}
-	d := cat.DiskGB
-	if disk < d.Min || disk > d.Max || (d.Step > 0 && (disk-d.Min)%d.Step != 0) {
-		return fmt.Errorf("диск %d ГБ недоступен; можно от %d до %d с шагом %d", disk, d.Min, d.Max, d.Step)
-	}
-	return nil
-}
-
-func contains(list []int64, v int64) bool {
-	for _, x := range list {
-		if x == v {
-			return true
+// TierName is the display name of a tier id.
+func TierName(id string) string {
+	for _, t := range Tiers {
+		if t.ID == id {
+			return t.Name
 		}
 	}
-	return false
+	return id
 }
 
-func join(list []int64) string {
-	parts := make([]string, len(list))
-	for i, x := range list {
-		parts[i] = strconv.FormatInt(x, 10)
+// FindPlan looks a plan up by id (case-insensitive, «TB-2» works too).
+func FindPlan(cat *api.Catalog, id string) (*api.CatalogPlan, error) {
+	ids := make([]string, len(cat.Plans))
+	for i := range cat.Plans {
+		if strings.EqualFold(cat.Plans[i].ID, strings.TrimSpace(id)) {
+			return &cat.Plans[i], nil
+		}
+		ids[i] = cat.Plans[i].ID
 	}
-	return strings.Join(parts, ", ")
+	return nil, fmt.Errorf("тарифа %q нет; есть: %s (подробно: exodus catalog)", id, strings.Join(ids, ", "))
+}
+
+// CPULabel is «4 vCPU» or, for dedicated cores, «2 ядра».
+func CPULabel(vcpu int64, dedicated bool) string {
+	if !dedicated {
+		return fmt.Sprintf("%d vCPU", vcpu)
+	}
+	m10, m100 := vcpu%10, vcpu%100
+	word := "ядер"
+	switch {
+	case m10 == 1 && m100 != 11:
+		word = "ядро"
+	case m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14):
+		word = "ядра"
+	}
+	return fmt.Sprintf("%d %s", vcpu, word)
+}
+
+// PortSpeed is «100 Мбит/с» or «10 Гбит/с».
+func PortSpeed(mbps int64) string {
+	if mbps >= 1000 && mbps%1000 == 0 {
+		return fmt.Sprintf("%d Гбит/с", mbps/1000)
+	}
+	return fmt.Sprintf("%d Мбит/с", mbps)
+}
+
+// Traffic is bytes as «1.2 ТБ» or «340 ГБ».
+func Traffic(bytes int64) string {
+	if bytes >= 1e12 {
+		return strings.TrimSuffix(strconv.FormatFloat(float64(bytes)/1e12, 'f', 1, 64), ".0") + " ТБ"
+	}
+	return fmt.Sprintf("%d ГБ", (bytes+5e8)/1e9)
 }

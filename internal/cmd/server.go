@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -31,7 +32,11 @@ func serverCmd() *cobra.Command {
 
 func ramGB(s *api.Server) int64 { return s.RAMMB / 1024 }
 
+// sizeOf is the plan name, or vCPU/RAM/disk for servers made before plans.
 func sizeOf(s *api.Server) string {
+	if s.PlanName != nil && *s.PlanName != "" {
+		return *s.PlanName
+	}
 	return fmt.Sprintf("%d/%d/%d", s.VCPU, ramGB(s), s.DiskGB)
 }
 
@@ -61,10 +66,10 @@ func serverLsCmd() *cobra.Command {
 				return printJSON(cmd.OutOrStdout(), all)
 			}
 			if len(all) == 0 {
-				info("Серверов нет. Создать: exodus server create web --size 1/1/20")
+				info("Серверов нет. Создать: exodus server create web --plan lc-1 (тарифы: exodus catalog)")
 				return nil
 			}
-			rows := [][]string{{"ИМЯ", "СТАТУС", "РАЗМЕР", "ОБРАЗ", "РЕГИОН", "SSH", "ID"}}
+			rows := [][]string{{"ИМЯ", "СТАТУС", "ТАРИФ", "ОБРАЗ", "РЕГИОН", "SSH", "ID"}}
 			for i := range all {
 				srv := &all[i]
 				rows = append(rows, []string{srv.Name, srv.Status, sizeOf(srv), srv.ImageID, srv.RegionID, sshHint(srv), srv.ID})
@@ -79,7 +84,19 @@ func printServer(w io.Writer, srv *api.Server) {
 	fmt.Fprintf(w, "Имя:       %s\n", srv.Name)
 	fmt.Fprintf(w, "ID:        %s\n", srv.ID)
 	fmt.Fprintf(w, "Статус:    %s\n", srv.Status)
-	fmt.Fprintf(w, "Размер:    %d vCPU, %d ГБ RAM, %d ГБ диск\n", srv.VCPU, ramGB(srv), srv.DiskGB)
+	if srv.PlanName != nil {
+		fmt.Fprintf(w, "Тариф:     %s %s\n", core.TierName(deref(srv.PlanTier)), *srv.PlanName)
+	}
+	fmt.Fprintf(w, "Размер:    %s, %d ГБ RAM, %d ГБ диск\n", core.CPULabel(srv.VCPU, srv.Dedicated), ramGB(srv), srv.DiskGB)
+	if srv.NetMbps > 0 {
+		fmt.Fprintf(w, "Порт:      %s\n", core.PortSpeed(srv.NetMbps))
+	}
+	if srv.TrafficQuotaTB != nil {
+		fmt.Fprintf(w, "Трафик:    %s из %d ТБ за месяц (исходящий)\n", core.Traffic(srv.TrafficUsedBytes), *srv.TrafficQuotaTB)
+		if srv.Throttled {
+			fmt.Fprintln(w, "           квота исчерпана: порт 100 Мбит/с до 1-го числа")
+		}
+	}
 	fmt.Fprintf(w, "Образ:     %s\n", srv.ImageName)
 	fmt.Fprintf(w, "Регион:    %s (%s)\n", srv.RegionName, srv.RegionID)
 	if host, port, ok := srv.SSHAddress(); ok {
@@ -88,7 +105,11 @@ func printServer(w io.Writer, srv *api.Server) {
 			fmt.Fprintln(w, "           сейчас недоступен: агент ноды не отвечает")
 		}
 	}
-	fmt.Fprintf(w, "Внутр. IP: %s\n", srv.PrivateIP)
+	if ip := net.ParseIP(srv.PrivateIP); ip != nil && !ip.IsPrivate() {
+		fmt.Fprintf(w, "IP:        %s (публичный; ssh root@%s)\n", srv.PrivateIP, srv.PrivateIP)
+	} else {
+		fmt.Fprintf(w, "Внутр. IP: %s\n", srv.PrivateIP)
+	}
 	if srv.VPCID != nil {
 		fmt.Fprintf(w, "VPC:       %s, %s\n", deref(srv.VPCName), deref(srv.VPCIP))
 	}
@@ -133,7 +154,6 @@ func serverShowCmd() *cobra.Command {
 
 func serverCreateCmd() *cobra.Command {
 	var o core.CreateOptions
-	var size string
 	var noWait bool
 	c := &cobra.Command{
 		Use:   "create <имя>",
@@ -142,22 +162,19 @@ func serverCreateCmd() *cobra.Command {
 SSH-ключ CLI добавляется сам, так что сразу работает «exodus ssh <имя>».
 Root-пароль показывается один раз.
 
-Размер — vCPU/RAM_ГБ/диск_ГБ; варианты и цены: exodus catalog.`,
-		Example: `  exodus server create web --size 2/4/40
-  exodus server create db --size 4/8/100 --image debian-12 --firewall db --vpc backend`,
+Тариф задаётся --plan (по умолчанию lc-1); тарифы и цены: exodus catalog.`,
+		Example: `  exodus server create web --plan lc-3
+  exodus server create db --plan tb-3 --image debian-13 --firewall db --vpc backend`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
 			if err != nil {
 				return err
 			}
-			if o.VCPU, o.RAMGB, o.DiskGB, err = core.ParseSize(size); err != nil {
-				return err
-			}
 			o.Name = args[0]
 			o.Wait = !noWait
 			if o.Wait {
-				info("Создаю %s (%s)…", o.Name, size)
+				info("Создаю %s (тариф %s)…", o.Name, o.Plan)
 			}
 			start := time.Now()
 			srv, password, err := s.CreateServer(cmd.Context(), o)
@@ -193,7 +210,7 @@ Root-пароль показывается один раз.
 		},
 	}
 	f := c.Flags()
-	f.StringVar(&size, "size", "1/1/20", "vCPU/RAM_ГБ/диск_ГБ")
+	f.StringVar(&o.Plan, "plan", core.DefaultPlan, "тариф, например lc-3, tb-2, tt-1 (exodus catalog)")
 	f.StringVar(&o.Image, "image", core.DefaultImage, "образ (exodus catalog)")
 	f.StringVar(&o.Region, "region", "", "регион; по умолчанию первый доступный")
 	f.StringSliceVar(&o.SSHKeys, "ssh-key", nil, "ещё SSH-ключи проекта (имя или id), можно несколько")
@@ -278,21 +295,17 @@ func powerCmd(action, short string) *cobra.Command {
 }
 
 func serverResizeCmd() *cobra.Command {
-	var size string
+	var plan string
 	c := &cobra.Command{
-		Use:   "resize <сервер> --size vCPU/RAM/диск",
-		Short: "Изменить размер (CPU и RAM — с перезапуском, диск только растёт)",
-		Long: `Меняет vCPU, RAM и диск. Для смены CPU или RAM запущенный сервер
-выключается через ОС, меняет размер и включается снова (около минуты простоя).
-Диск можно только увеличить.`,
-		Example: "  exodus server resize web --size 4/8/80",
+		Use:   "resize <сервер> --plan <тариф>",
+		Short: "Сменить тариф в пределах линейки (диск только растёт)",
+		Long: `Переводит сервер на другой тариф той же линейки (Low Cost, Turbo или Titan).
+Диск можно только увеличить. Если меняются CPU или RAM, запущенный сервер
+выключается через ОС, меняет тариф и включается снова (около минуты простоя).`,
+		Example: "  exodus server resize web --plan lc-4",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
-			if err != nil {
-				return err
-			}
-			vcpu, ram, disk, err := core.ParseSize(size)
 			if err != nil {
 				return err
 			}
@@ -301,24 +314,32 @@ func serverResizeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if (vcpu != srv.VCPU || ram != ramGB(srv)) && srv.Status == "running" {
-				if err := confirm(fmt.Sprintf("Для смены CPU/RAM сервер %s будет перезапущен. Продолжить?", srv.Name)); err != nil {
+			cat, err := s.API.Catalog(ctx)
+			if err != nil {
+				return core.Explain(err)
+			}
+			p, err := core.FindPlan(cat, plan)
+			if err != nil {
+				return err
+			}
+			if (p.VCPU != srv.VCPU || p.RAMGB != ramGB(srv) || p.Dedicated) && srv.Status == "running" {
+				if err := confirm(fmt.Sprintf("Для смены тарифа сервер %s может быть перезапущен. Продолжить?", srv.Name)); err != nil {
 					return err
 				}
 			}
-			out, err := s.Resize(ctx, srv, vcpu, ram, disk, func(step string) { info("%s: %s…", srv.Name, step) })
+			out, err := s.Resize(ctx, srv, p.ID, func(step string) { info("%s: %s…", srv.Name, step) })
 			if err != nil {
 				return err
 			}
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), out)
 			}
-			info("%s: %s, статус %s", out.Name, sizeOf(out), out.Status)
+			info("%s: тариф %s, статус %s", out.Name, sizeOf(out), out.Status)
 			return nil
 		},
 	}
-	c.Flags().StringVar(&size, "size", "", "новый размер vCPU/RAM_ГБ/диск_ГБ")
-	_ = c.MarkFlagRequired("size")
+	c.Flags().StringVar(&plan, "plan", "", "новый тариф той же линейки (exodus catalog)")
+	_ = c.MarkFlagRequired("plan")
 	return c
 }
 

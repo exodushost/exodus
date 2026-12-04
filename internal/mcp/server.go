@@ -31,8 +31,9 @@ const instructions = `exodus.host is a VPS hosting (Russian-language panel at ht
 These tools manage the servers of ONE project (the one the user approved at login) and run commands on them over SSH.
 
 - Not logged in? Call login, show the user the link and code, then call login_status.
-- Servers are reachable from outside only via SSH (a forwarded port on the node's IP). There is no public HTTP yet: web apps can be checked from the server itself (curl localhost) or by the user with ` + "`exodus tunnel <server> <port>`" + `.
-- create_server, resize_server and volumes cost money (billed hourly from the project balance). Confirm size and name with the user before creating, and before delete_server or rollback_snapshot (irreversible).
+- Servers created on plans get their own public IPv4 (` + "`private_ip`" + ` when it is not a 10.x address) with all ports reachable unless a firewall says otherwise. Older servers are reachable only via SSH (a forwarded port on the node's IP); for them, check web apps from the server itself (curl localhost) or with ` + "`exodus tunnel <server> <port>`" + `.
+- Plan servers have a monthly outbound traffic quota (traffic_quota_tb); past it the port is slowed to 100 Mbit/s (throttled) until the 1st.
+- create_server, resize_server and volumes cost money (billed hourly from the project balance). Confirm the plan and name with the user before creating, and before delete_server or rollback_snapshot (irreversible).
 - run_command runs as root via a non-interactive shell. For long jobs (builds, big installs) start them with nohup/systemd and poll logs, rather than one call that runs for many minutes.
 - Never print the root password or API tokens back to the user unless they ask.`
 
@@ -84,7 +85,7 @@ var (
 func serverView(srv *api.Server) obj {
 	v := obj{
 		"id": srv.ID, "name": srv.Name, "status": srv.Status,
-		"vcpu": srv.VCPU, "ram_gb": srv.RAMMB / 1024, "disk_gb": srv.DiskGB,
+		"vcpu": srv.VCPU, "ram_gb": srv.RAMMB / 1024, "disk_gb": srv.DiskGB, "dedicated_cores": srv.Dedicated,
 		"image": srv.ImageID, "region": srv.RegionID, "private_ip": srv.PrivateIP,
 		"firewall_ids": srv.FirewallIDs, "created_at": srv.CreatedAt,
 	}
@@ -92,6 +93,13 @@ func serverView(srv *api.Server) obj {
 		v["ssh"] = fmt.Sprintf("ssh -p %d root@%s", port, host)
 		v["ssh_cli"] = "exodus ssh " + srv.Name
 		v["ssh_available"] = srv.SSHAvailable
+	}
+	if srv.PlanID != nil {
+		v["plan"], v["port_mbps"] = *srv.PlanID, srv.NetMbps
+		v["traffic_used_bytes"], v["throttled"] = srv.TrafficUsedBytes, srv.Throttled
+		if srv.TrafficQuotaTB != nil {
+			v["traffic_quota_tb"] = *srv.TrafficQuotaTB
+		}
 	}
 	if srv.VPCID != nil {
 		v["vpc_id"], v["vpc_ip"] = *srv.VPCID, srv.VPCIP

@@ -25,18 +25,28 @@ type CatalogImage struct {
 	Regions   []string `json:"regions"`
 }
 
-type DiskRange struct {
-	Min  int64 `json:"min"`
-	Max  int64 `json:"max"`
-	Step int64 `json:"step"`
+// CatalogPlan is a server plan. Tiers: lowcost (shared vCPU), turbo (shared
+// vCPU with a higher CPU weight), titan (dedicated physical cores).
+type CatalogPlan struct {
+	ID        string `json:"id"`
+	Tier      string `json:"tier"`
+	Name      string `json:"name"`
+	VCPU      int64  `json:"vcpu"`
+	RAMGB     int64  `json:"ram_gb"`
+	DiskGB    int64  `json:"disk_gb"`
+	NetMbps   int64  `json:"net_mbps"`
+	TrafficTB int64  `json:"traffic_tb"`
+	Dedicated bool   `json:"dedicated"`
+	// ₽ per month, billed hourly (1/720) while the server exists.
+	PriceMonth int64 `json:"price_month"`
+	// Regions where the plan can be created right now; empty = sold out.
+	Regions []string `json:"regions"`
 }
 
 type Catalog struct {
-	Regions      []CatalogRegion `json:"regions"`
-	Images       []CatalogImage  `json:"images"`
-	VCPUOptions  []int64         `json:"vcpu_options"`
-	RAMGBOptions []int64         `json:"ram_gb_options"`
-	DiskGB       DiskRange       `json:"disk_gb"`
+	Regions []CatalogRegion `json:"regions"`
+	Images  []CatalogImage  `json:"images"`
+	Plans   []CatalogPlan   `json:"plans"`
 }
 
 func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
@@ -44,22 +54,16 @@ func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 	return &cat, c.do(ctx, http.MethodGet, "/catalog", nil, &cat)
 }
 
-// Pricing is ₽ per month per unit; billed hourly as month / 720.
+// Pricing is ₽ per month per unit; billed hourly as month / 720. Servers are
+// billed by plan; per-unit prices apply to extra volumes (and to servers
+// created before plans).
 type Pricing struct {
-	VCPU     float64 `json:"vcpu"`
-	RAMGB    float64 `json:"ram_gb"`
-	DiskGB   float64 `json:"disk_gb"`
 	VolumeGB float64 `json:"volume_gb"`
 }
 
 func (c *Client) Pricing(ctx context.Context) (*Pricing, error) {
 	var p Pricing
 	return &p, c.do(ctx, http.MethodGet, "/pricing", nil, &p)
-}
-
-// ServerMonthly is what a running server of this size costs per month, ₽.
-func (p *Pricing) ServerMonthly(vcpu, ramGB, diskGB int64) float64 {
-	return float64(vcpu)*p.VCPU + float64(ramGB)*p.RAMGB + float64(diskGB)*p.DiskGB
 }
 
 type Billing struct {
@@ -102,29 +106,39 @@ func (c *Client) DeleteSSHKey(ctx context.Context, id string) error {
 // ── Servers ─────────────────────────────────────────────────────────────────
 
 type Server struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	Status         string    `json:"status"`
-	ImageID        string    `json:"image_id"`
-	ImageName      string    `json:"image_name"`
-	RegionID       string    `json:"region_id"`
-	RegionCode     string    `json:"region_code"`
-	RegionName     string    `json:"region_name"`
-	VCPU           int64     `json:"vcpu"`
-	RAMMB          int64     `json:"ram_mb"`
-	DiskGB         int64     `json:"disk_gb"`
-	PrivateIP      string    `json:"private_ip"`
-	PublicIP       *string   `json:"public_ip"`
-	SSHPort        *int64    `json:"ssh_port"`
-	SSHAvailable   bool      `json:"ssh_available"`
-	VPCID          *string   `json:"vpc_id"`
-	VPCName        *string   `json:"vpc_name"`
-	VPCIP          *string   `json:"vpc_ip"`
-	FirewallIDs    []string  `json:"firewall_ids"`
-	LastError      *string   `json:"last_error"`
-	NetworkBlocked bool      `json:"network_blocked"`
-	AdminSuspended bool      `json:"admin_suspended"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	Status     string  `json:"status"`
+	ImageID    string  `json:"image_id"`
+	ImageName  string  `json:"image_name"`
+	RegionID   string  `json:"region_id"`
+	RegionCode string  `json:"region_code"`
+	RegionName string  `json:"region_name"`
+	VCPU       int64   `json:"vcpu"`
+	RAMMB      int64   `json:"ram_mb"`
+	DiskGB     int64   `json:"disk_gb"`
+	PlanID     *string `json:"plan_id"`
+	PlanName   *string `json:"plan_name"`
+	PlanTier   *string `json:"plan_tier"`
+	Dedicated  bool    `json:"dedicated"`
+	NetMbps    int64   `json:"net_mbps"`
+	// Outbound traffic this month and the plan's quota; past the quota the
+	// port is slowed to 100 Mbit/s (Throttled) until the 1st.
+	TrafficQuotaTB   *int64    `json:"traffic_quota_tb"`
+	TrafficUsedBytes int64     `json:"traffic_used_bytes"`
+	Throttled        bool      `json:"throttled"`
+	PrivateIP        string    `json:"private_ip"`
+	PublicIP         *string   `json:"public_ip"`
+	SSHPort          *int64    `json:"ssh_port"`
+	SSHAvailable     bool      `json:"ssh_available"`
+	VPCID            *string   `json:"vpc_id"`
+	VPCName          *string   `json:"vpc_name"`
+	VPCIP            *string   `json:"vpc_ip"`
+	FirewallIDs      []string  `json:"firewall_ids"`
+	LastError        *string   `json:"last_error"`
+	NetworkBlocked   bool      `json:"network_blocked"`
+	AdminSuspended   bool      `json:"admin_suspended"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 // Busy reports whether an operation on the server is still running.
@@ -148,9 +162,7 @@ type CreateServerRequest struct {
 	Name        string   `json:"name"`
 	RegionID    string   `json:"region_id"`
 	ImageID     string   `json:"image_id"`
-	VCPU        int64    `json:"vcpu"`
-	RAMGB       int64    `json:"ram_gb"`
-	DiskGB      int64    `json:"disk_gb"`
+	PlanID      string   `json:"plan_id"`
 	SSHKeyIDs   []string `json:"ssh_key_ids"`
 	FirewallIDs []string `json:"firewall_ids"`
 	VPCID       *string  `json:"vpc_id"`
@@ -195,9 +207,11 @@ func (c *Client) ServerAction(ctx context.Context, id, action string) error {
 	return c.do(ctx, http.MethodPost, c.project("/servers/"+id+"/actions"), map[string]string{"action": action}, nil)
 }
 
-// ResizeServer changes CPU/RAM (server must be stopped) and/or grows the disk.
-func (c *Client) ResizeServer(ctx context.Context, id string, vcpu, ramGB, diskGB int64) error {
-	body := map[string]int64{"vcpu": vcpu, "ram_gb": ramGB, "disk_gb": diskGB}
+// ResizeServer moves the server to another plan of the same tier. A change of
+// CPU or RAM (or any titan plan) needs the server stopped: the API answers
+// 409 must_stop otherwise. The disk never shrinks.
+func (c *Client) ResizeServer(ctx context.Context, id, planID string) error {
+	body := map[string]string{"plan_id": planID}
 	return c.do(ctx, http.MethodPost, c.project("/servers/"+id+"/resize"), body, nil)
 }
 

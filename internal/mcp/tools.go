@@ -24,9 +24,7 @@ type serverRef struct {
 
 type createServerIn struct {
 	Name      string   `json:"name" jsonschema:"server name, e.g. web"`
-	VCPU      int64    `json:"vcpu" jsonschema:"vCPU count, one of the catalog options (1, 2, 4…)"`
-	RAMGB     int64    `json:"ram_gb" jsonschema:"RAM in GB, one of the catalog options"`
-	DiskGB    int64    `json:"disk_gb" jsonschema:"disk in GB, catalog range and step (e.g. 20-500 by 10)"`
+	Plan      string   `json:"plan" jsonschema:"plan id from catalog, e.g. lc-1 (Low Cost: shared vCPU), tb-2 (Turbo: higher CPU priority, faster port), tt-1 (Titan: dedicated physical cores)"`
 	Image     string   `json:"image,omitempty" jsonschema:"image id from catalog; default ubuntu-24.04"`
 	Region    string   `json:"region,omitempty" jsonschema:"region id; default: first available"`
 	SSHKeys   []string `json:"ssh_keys,omitempty" jsonschema:"extra project SSH keys (names or ids); the exodus CLI key is always added"`
@@ -46,9 +44,7 @@ type waitIn struct {
 
 type resizeIn struct {
 	Server string `json:"server" jsonschema:"server name or id"`
-	VCPU   int64  `json:"vcpu" jsonschema:"new vCPU count"`
-	RAMGB  int64  `json:"ram_gb" jsonschema:"new RAM in GB"`
-	DiskGB int64  `json:"disk_gb" jsonschema:"new disk in GB; can only grow"`
+	Plan   string `json:"plan" jsonschema:"new plan id of the same tier (lc-*, tb-* or tt-*); its disk must not be smaller"`
 }
 
 type runIn struct {
@@ -132,19 +128,19 @@ func (h *handlers) register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "whoami", Annotations: readOnly,
 		Description: "The project these tools work in, and its balance and hourly spend (RUB)."}, whoami)
 	mcp.AddTool(s, &mcp.Tool{Name: "catalog", Annotations: readOnly,
-		Description: "Regions, images, allowed sizes (vCPU, RAM, disk) and monthly prices in RUB. Check it before create_server or resize_server."}, catalog)
+		Description: "Regions, images and server plans (CPU, RAM, disk, port speed, monthly traffic, price in RUB). Check it before create_server or resize_server."}, catalog)
 	mcp.AddTool(s, &mcp.Tool{Name: "list_servers", Annotations: readOnly,
-		Description: "All servers of the project with status, size and SSH address."}, listServers)
+		Description: "All servers of the project with status, plan and SSH address."}, listServers)
 	mcp.AddTool(s, &mcp.Tool{Name: "get_server", Annotations: readOnly,
 		Description: "One server by name or id."}, getServer)
 	mcp.AddTool(s, &mcp.Tool{Name: "create_server", Annotations: mutating,
-		Description: "Create a server (costs money hourly; confirm name and size with the user). The exodus CLI SSH key is added, so run_command works right away. Waits up to ~50 s for it to run; if still creating, call wait_server."}, createServer)
+		Description: "Create a server on a plan (costs money hourly; confirm name and plan with the user). The exodus CLI SSH key is added, so run_command works right away. Waits up to ~50 s for it to run; if still creating, call wait_server."}, createServer)
 	mcp.AddTool(s, &mcp.Tool{Name: "wait_server", Annotations: readOnly,
 		Description: "Wait (up to ~50 s per call) until the server's current operation finishes."}, waitServer)
 	mcp.AddTool(s, &mcp.Tool{Name: "power_server", Annotations: mutating,
 		Description: "Start, shut down (graceful), stop (hard power-off) or reboot a server."}, powerServer)
 	mcp.AddTool(s, &mcp.Tool{Name: "resize_server", Annotations: mutating,
-		Description: "Change vCPU/RAM/disk. Changing CPU or RAM shuts a running server down and starts it again (about a minute of downtime); disk can only grow. Confirm with the user."}, resizeServer)
+		Description: "Move a server to another plan of the same tier. If CPU or RAM change, a running server is shut down and started again (about a minute of downtime); the disk can only grow. Confirm with the user."}, resizeServer)
 	mcp.AddTool(s, &mcp.Tool{Name: "delete_server", Annotations: destructive,
 		Description: "Delete a server with its disk and snapshots. Irreversible: get explicit confirmation from the user first."}, deleteServer)
 	mcp.AddTool(s, &mcp.Tool{Name: "authorize_ssh_key", Annotations: mutating,
@@ -276,9 +272,11 @@ func catalog(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallT
 	}
 	return nil, obj{
 		"regions": cat.Regions, "images": cat.Images,
-		"vcpu_options": cat.VCPUOptions, "ram_gb_options": cat.RAMGBOptions, "disk_gb": cat.DiskGB,
-		"price_per_month_rub": price,
-		"pricing_note":        "Monthly price per unit, billed hourly (1/720 per hour). A stopped server pays only for its disk. Example: 1 vCPU/1 GB/20 GB = " + fmt.Sprintf("%.2f", price.ServerMonthly(1, 1, 20)) + " RUB/month.",
+		"plans":                   cat.Plans,
+		"volume_price_per_gb_rub": price.VolumeGB,
+		"pricing_note": "Servers are sold as plans: price_month RUB, billed hourly (1/720) while the server exists, running or not. " +
+			"traffic_tb is outbound traffic per calendar month; past it the port drops to 100 Mbit/s until the 1st. " +
+			"A plan with empty regions is sold out. Tiers: lowcost = shared vCPU, turbo = shared vCPU with higher priority, titan = dedicated physical cores.",
 	}, nil
 }
 
@@ -324,7 +322,7 @@ func createServer(ctx context.Context, _ *mcp.CallToolRequest, in createServerIn
 	}
 	srv, _, err := s.CreateServer(ctx, core.CreateOptions{
 		Name: in.Name, Image: in.Image, Region: in.Region,
-		VCPU: in.VCPU, RAMGB: in.RAMGB, DiskGB: in.DiskGB,
+		Plan:    in.Plan,
 		SSHKeys: in.SSHKeys, Firewalls: in.Firewalls, VPC: in.VPC,
 	})
 	if err != nil {
@@ -385,7 +383,7 @@ func resizeServer(ctx context.Context, _ *mcp.CallToolRequest, in resizeIn) (*mc
 		return nil, nil, err
 	}
 	var steps []string
-	out, err := s.Resize(ctx, srv, in.VCPU, in.RAMGB, in.DiskGB, func(step string) { steps = append(steps, step) })
+	out, err := s.Resize(ctx, srv, in.Plan, func(step string) { steps = append(steps, step) })
 	if err != nil {
 		return nil, nil, err
 	}

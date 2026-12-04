@@ -1,10 +1,12 @@
 package core
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/exodushost/exodus/internal/api"
+	"github.com/exodushost/exodus/internal/testapi"
 )
 
 func TestPickServer(t *testing.T) {
@@ -33,26 +35,74 @@ func TestPickServer(t *testing.T) {
 	}
 }
 
-func TestParseSize(t *testing.T) {
-	v, r, d, err := ParseSize("2/4/40")
-	if err != nil || v != 2 || r != 4 || d != 40 {
-		t.Fatalf("got %d %d %d %v", v, r, d, err)
+func TestFindPlan(t *testing.T) {
+	cat := &api.Catalog{Plans: []api.CatalogPlan{{ID: "lc-1"}, {ID: "tb-2"}}}
+	if p, err := FindPlan(cat, "TB-2"); err != nil || p.ID != "tb-2" {
+		t.Fatalf("got %v %v", p, err)
 	}
-	for _, bad := range []string{"2/4", "a/b/c", "0/1/20", "2/4/40/1", ""} {
-		if _, _, _, err := ParseSize(bad); err == nil {
-			t.Errorf("%q should fail", bad)
-		}
+	if _, err := FindPlan(cat, "2/4/40"); err == nil || !strings.Contains(err.Error(), "lc-1, tb-2") {
+		t.Fatalf("unknown plan should list ids, got %v", err)
 	}
 }
 
-func TestCheckSize(t *testing.T) {
-	cat := &api.Catalog{VCPUOptions: []int64{1, 2, 4}, RAMGBOptions: []int64{1, 2, 4}, DiskGB: api.DiskRange{Min: 20, Max: 500, Step: 10}}
-	if err := CheckSize(cat, 2, 4, 40); err != nil {
-		t.Fatal(err)
+func TestPickRegionNeedsPlan(t *testing.T) {
+	cat := &api.Catalog{Regions: []api.CatalogRegion{{ID: "ams", Available: true}}}
+	image := &api.CatalogImage{ID: "debian-13", Regions: []string{"ams"}}
+	if r, err := pickRegion(cat, image, &api.CatalogPlan{ID: "lc-1", Regions: []string{"ams"}}, ""); err != nil || r != "ams" {
+		t.Fatalf("got %q %v", r, err)
 	}
-	for _, c := range [][3]int64{{3, 4, 40}, {2, 3, 40}, {2, 4, 45}, {2, 4, 10}, {2, 4, 510}} {
-		if err := CheckSize(cat, c[0], c[1], c[2]); err == nil {
-			t.Errorf("%v should fail", c)
+	if _, err := pickRegion(cat, image, &api.CatalogPlan{ID: "tt-5"}, ""); err == nil || !strings.Contains(err.Error(), "распродан") {
+		t.Fatalf("sold-out plan must fail, got %v", err)
+	}
+}
+
+func TestLabels(t *testing.T) {
+	for in, want := range map[[2]int64]string{{4, 0}: "4 vCPU", {1, 1}: "1 ядро", {2, 1}: "2 ядра", {6, 1}: "6 ядер", {12, 1}: "12 ядер"} {
+		if got := CPULabel(in[0], in[1] == 1); got != want {
+			t.Errorf("CPULabel%v = %q, want %q", in, got, want)
 		}
 	}
+	if PortSpeed(500) != "500 Мбит/с" || PortSpeed(10000) != "10 Гбит/с" {
+		t.Error("PortSpeed")
+	}
+	if Traffic(1_200_000_000_000) != "1.2 ТБ" || Traffic(340_000_000_000) != "340 ГБ" || Traffic(2e12) != "2 ТБ" {
+		t.Errorf("Traffic: %s %s %s", Traffic(1_200_000_000_000), Traffic(340_000_000_000), Traffic(2e12))
+	}
+}
+
+func TestResizeStopsAndStartsWhenNeeded(t *testing.T) {
+	fake := testapi.New(t)
+	t.Setenv("EXODUS_CONFIG_DIR", t.TempDir())
+	t.Setenv("EXODUS_TOKEN", testapi.Token)
+	t.Setenv("EXODUS_ENDPOINT", fake.Endpoint())
+	ctx := context.Background()
+	s, err := Open(ctx, "", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	web, err := s.ResolveServer(ctx, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Resize(ctx, web, "tb-1", nil); err == nil || !strings.Contains(err.Error(), "линейки") {
+		t.Fatalf("other tier must fail, got %v", err)
+	}
+	var steps []string
+	out, err := s.Resize(ctx, web, "lc-2", func(st string) { steps = append(steps, st) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deref(out.PlanID) != "lc-2" || out.Status != "running" {
+		t.Fatalf("got plan %q status %s", deref(out.PlanID), out.Status)
+	}
+	if strings.Join(steps, ",") != "меняю тариф,выключаю сервер,меняю тариф,включаю сервер" {
+		t.Fatalf("steps: %v", steps)
+	}
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

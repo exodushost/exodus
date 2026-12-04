@@ -58,7 +58,7 @@ func TestToolsList(t *testing.T) {
 		t.Error("list_servers must be read-only")
 	}
 	schema, _ := json.Marshal(names["create_server"].InputSchema)
-	if !strings.Contains(string(schema), `"required":["name","vcpu","ram_gb","disk_gb"]`) {
+	if !strings.Contains(string(schema), `"required":["name","plan"]`) {
 		t.Errorf("create_server required fields: %s", schema)
 	}
 }

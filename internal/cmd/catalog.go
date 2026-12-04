@@ -13,7 +13,7 @@ import (
 func catalogCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "catalog",
-		Short: "Регионы, образы, размеры и цены",
+		Short: "Регионы, образы, тарифы и цены",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := session(cmd)
@@ -49,16 +49,30 @@ func catalogCmd() *cobra.Command {
 				rows = append(rows, []string{"  " + im.ID, im.Name, strings.Join(im.Regions, ", ")})
 			}
 			table(w, rows)
-			fmt.Fprintln(w, "\nРазмеры (--size vCPU/RAM/диск):")
-			fmt.Fprintf(w, "  vCPU:      %s\n", ints(cat.VCPUOptions))
-			fmt.Fprintf(w, "  RAM, ГБ:   %s\n", ints(cat.RAMGBOptions))
-			fmt.Fprintf(w, "  Диск, ГБ:  от %d до %d, шаг %d\n", cat.DiskGB.Min, cat.DiskGB.Max, cat.DiskGB.Step)
-			fmt.Fprintln(w, "\nЦены в месяц (списываются почасово, 1/720 в час):")
-			fmt.Fprintf(w, "  vCPU %s · 1 ГБ RAM %s · 1 ГБ диска %s · 1 ГБ доп. диска %s\n",
-				rub(price.VCPU), rub(price.RAMGB), rub(price.DiskGB), rub(price.VolumeGB))
-			fmt.Fprintln(w, "  Выключенный сервер оплачивает только диск.")
-			fmt.Fprintf(w, "  Например, 1/1/20: %s/мес, 2/4/40: %s/мес\n",
-				rub(price.ServerMonthly(1, 1, 20)), rub(price.ServerMonthly(2, 4, 40)))
+			for _, t := range core.Tiers {
+				rows = [][]string{{"  ТАРИФ", "CPU", "RAM", "ДИСК", "ПОРТ", "ТРАФИК", "₽/МЕС", ""}}
+				for _, p := range cat.Plans {
+					if p.Tier != t.ID {
+						continue
+					}
+					note := ""
+					if len(p.Regions) == 0 {
+						note = "распродан"
+					}
+					rows = append(rows, []string{"  " + p.ID, core.CPULabel(p.VCPU, p.Dedicated),
+						fmt.Sprintf("%d ГБ", p.RAMGB), fmt.Sprintf("%d ГБ", p.DiskGB), core.PortSpeed(p.NetMbps),
+						fmt.Sprintf("%d ТБ", p.TrafficTB), rub(float64(p.PriceMonth)), note})
+				}
+				if len(rows) == 1 {
+					continue
+				}
+				fmt.Fprintf(w, "\n%s: %s\n", t.Name, t.About)
+				table(w, rows)
+			}
+			fmt.Fprintln(w, "\nТариф списывается почасово (1/720 цены в час), пока сервер существует.")
+			fmt.Fprintln(w, "Трафик — исходящий за календарный месяц; сверх квоты порт 100 Мбит/с до 1-го числа.")
+			fmt.Fprintf(w, "Дополнительный диск: %s за ГБ в месяц.\n", rub(price.VolumeGB))
+			fmt.Fprintln(w, "Создать: exodus server create <имя> --plan <тариф>")
 			return nil
 		},
 	}

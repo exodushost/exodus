@@ -26,8 +26,10 @@ exodus.host is a VPS hosting with hourly billing in rubles. Everything happens i
 ## Rules
 
 - **Money.** Creating or growing a server or volume costs money every hour.
-  - Before creating, tell the user the size and the monthly price from `exodus catalog` (MCP: `catalog`), and get a yes.
-  - Start small: `1/1/20` (1 vCPU, 1 GB RAM, 20 GB disk) is enough for bots and small services.
+  - Before creating, tell the user the plan and its monthly price from `exodus catalog` (MCP: `catalog`), and get a yes.
+  - Start small: `lc-1` (1 vCPU, 1 GB RAM, 15 GB disk) is enough for bots and small services.
+  - Plans come in tiers: Low Cost (`lc-*`, shared vCPU), Turbo (`tb-*`, higher CPU priority, faster port), Titan (`tt-*`, dedicated cores). A server can move only to another plan of its tier.
+  - Each plan has a monthly outbound traffic quota; past it the port drops to 100 Mbit/s until the 1st.
 - **Irreversible actions.** Get explicit confirmation before:
   - `server rm` / `delete_server`;
   - `snapshot rollback` / `rollback_snapshot`;
@@ -50,18 +52,18 @@ exodus.host is a VPS hosting with hourly billing in rubles. Everything happens i
 Servers are referenced by name or id.
 
 ```sh
-exodus catalog                                   # regions, images, sizes, prices
+exodus catalog                                   # regions, images, plans, prices
 exodus server ls                                 # all servers
 exodus server show web
-exodus server create web --size 1/1/20           # waits until running; default image ubuntu-24.04
-exodus server create db --size 2/4/40 --image debian-12 --firewall db --vpc backend
+exodus server create web --plan lc-1            # waits until running; default image ubuntu-24.04
+exodus server create db --plan tb-1 --image debian-13 --firewall db --vpc backend
 exodus exec web -- 'uname -a && df -h /'         # non-interactive; exit code is preserved
 exodus ssh web                                   # interactive shell (user's terminal only)
 exodus upload . web:/opt/app --clean             # project dir → server, respects .gitignore
 exodus cp ./file web:/etc/app/file               # scp either direction
 exodus cp web:/var/log/app.log ./app.log
 exodus tunnel web 3000                           # localhost:3000 → web:3000 (blocks)
-exodus server resize web --size 2/4/40           # CPU/RAM change restarts it; disk only grows
+exodus server resize web --plan lc-3            # same tier; CPU/RAM change restarts it
 exodus server start|shutdown|reboot web          # stop = hard power-off
 exodus server authorize web                      # add the CLI's SSH key to an existing server
 exodus snapshot create web --name before-upgrade

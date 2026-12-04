@@ -11,8 +11,11 @@ import (
 	"github.com/exodushost/exodus/internal/config"
 )
 
-// DefaultImage is used when no image is given.
-const DefaultImage = "ubuntu-24.04"
+// DefaultImage and DefaultPlan are used when none is given.
+const (
+	DefaultImage = "ubuntu-24.04"
+	DefaultPlan  = "lc-1"
+)
 
 // CreateOptions describe a new server. Names or ids are accepted for keys,
 // firewalls and the VPC.
@@ -20,9 +23,7 @@ type CreateOptions struct {
 	Name      string
 	Region    string // region id or code; empty = first available for the image
 	Image     string // empty = DefaultImage
-	VCPU      int64
-	RAMGB     int64
-	DiskGB    int64
+	Plan      string // plan id, e.g. lc-1; empty = DefaultPlan
 	SSHKeys   []string
 	Firewalls []string
 	VPC       string
@@ -58,21 +59,23 @@ func (s *Session) CreateServer(ctx context.Context, o CreateOptions) (*api.Serve
 		}
 		return nil, "", fmt.Errorf("образа %q нет; есть: %s", o.Image, strings.Join(ids, ", "))
 	}
-	region, err := pickRegion(cat, image, o.Region)
+	if o.Plan == "" {
+		o.Plan = DefaultPlan
+	}
+	plan, err := FindPlan(cat, o.Plan)
 	if err != nil {
 		return nil, "", err
 	}
-	if o.DiskGB < image.MinDiskGB {
-		return nil, "", fmt.Errorf("образу %s нужен диск от %d ГБ", image.ID, image.MinDiskGB)
+	if plan.DiskGB < image.MinDiskGB {
+		return nil, "", fmt.Errorf("образу %s нужен диск от %d ГБ, а у тарифа %s %d ГБ: выберите тариф побольше",
+			image.ID, image.MinDiskGB, plan.ID, plan.DiskGB)
 	}
-	if err := CheckSize(cat, o.VCPU, o.RAMGB, o.DiskGB); err != nil {
+	region, err := pickRegion(cat, image, plan, o.Region)
+	if err != nil {
 		return nil, "", err
 	}
 
-	req := api.CreateServerRequest{
-		Name: o.Name, RegionID: region, ImageID: image.ID,
-		VCPU: o.VCPU, RAMGB: o.RAMGB, DiskGB: o.DiskGB,
-	}
+	req := api.CreateServerRequest{Name: o.Name, RegionID: region, ImageID: image.ID, PlanID: plan.ID}
 	if !o.NoCLIKey {
 		id, err := s.EnsureProjectKey(ctx)
 		if err != nil {
@@ -119,7 +122,7 @@ func (s *Session) CreateServer(ctx context.Context, o CreateOptions) (*api.Serve
 	return srv, password, nil
 }
 
-func pickRegion(cat *api.Catalog, image *api.CatalogImage, want string) (string, error) {
+func pickRegion(cat *api.Catalog, image *api.CatalogImage, plan *api.CatalogPlan, want string) (string, error) {
 	offered := func(id string) bool { return containsStr(image.Regions, id) }
 	if want != "" {
 		for _, r := range cat.Regions {
@@ -127,22 +130,29 @@ func pickRegion(cat *api.Catalog, image *api.CatalogImage, want string) (string,
 				if !r.Available || !offered(r.ID) {
 					return "", fmt.Errorf("в регионе %s (%s) сейчас нельзя создать сервер с %s", r.ID, r.Name, image.ID)
 				}
+				if !containsStr(plan.Regions, r.ID) {
+					return "", fmt.Errorf("тариф %s в регионе %s (%s) сейчас распродан", plan.ID, r.ID, r.Name)
+				}
 				return r.ID, nil
 			}
 		}
 		return "", fmt.Errorf("региона %q нет (список: exodus catalog)", want)
 	}
 	for _, r := range cat.Regions {
-		if r.Available && offered(r.ID) {
+		if r.Available && offered(r.ID) && containsStr(plan.Regions, r.ID) {
 			return r.ID, nil
 		}
+	}
+	if len(plan.Regions) == 0 {
+		return "", fmt.Errorf("тариф %s сейчас распродан; другие: exodus catalog", plan.ID)
 	}
 	return "", errors.New("сейчас нет региона, где можно создать сервер")
 }
 
-// Resize changes the size. CPU/RAM need the server stopped: a running server
-// is shut down, resized and started again. The disk can only grow.
-func (s *Session) Resize(ctx context.Context, srv *api.Server, vcpu, ramGB, diskGB int64, progress func(string)) (*api.Server, error) {
+// Resize moves the server to another plan of the same tier; the disk never
+// shrinks. When the API needs the server stopped (CPU/RAM change, titan
+// plans), a running server is shut down, moved and started again.
+func (s *Session) Resize(ctx context.Context, srv *api.Server, planID string, progress func(string)) (*api.Server, error) {
 	if progress == nil {
 		progress = func(string) {}
 	}
@@ -150,18 +160,26 @@ func (s *Session) Resize(ctx context.Context, srv *api.Server, vcpu, ramGB, disk
 	if err != nil {
 		return nil, Explain(err)
 	}
-	if err := CheckSize(cat, vcpu, ramGB, diskGB); err != nil {
+	plan, err := FindPlan(cat, planID)
+	if err != nil {
 		return nil, err
 	}
-	if diskGB < srv.DiskGB {
-		return nil, fmt.Errorf("диск нельзя уменьшить: сейчас %d ГБ", srv.DiskGB)
-	}
-	computeChanges := vcpu != srv.VCPU || ramGB*1024 != srv.RAMMB
-	if !computeChanges && diskGB == srv.DiskGB {
+	if srv.PlanID != nil && *srv.PlanID == plan.ID {
 		return srv, nil
 	}
-	restart := computeChanges && srv.Status == "running"
-	if restart {
+	if srv.PlanTier != nil && *srv.PlanTier != plan.Tier {
+		return nil, fmt.Errorf("сменить можно только на тариф той же линейки (%s); для другой создайте новый сервер",
+			TierName(*srv.PlanTier))
+	}
+	if plan.DiskGB < srv.DiskGB {
+		return nil, fmt.Errorf("диск нельзя уменьшить: сейчас %d ГБ, у тарифа %s %d ГБ", srv.DiskGB, plan.ID, plan.DiskGB)
+	}
+	restart := false
+	progress("меняю тариф")
+	err = s.API.ResizeServer(ctx, srv.ID, plan.ID)
+	var apiErr *api.APIError
+	if errors.As(err, &apiErr) && apiErr.Code == "must_stop" && srv.Status == "running" {
+		restart = true
 		progress("выключаю сервер")
 		if err := s.API.ServerAction(ctx, srv.ID, "shutdown"); err != nil {
 			return nil, Explain(err)
@@ -169,9 +187,10 @@ func (s *Session) Resize(ctx context.Context, srv *api.Server, vcpu, ramGB, disk
 		if _, err := s.API.WaitServer(ctx, srv.ID, "stopped"); err != nil {
 			return nil, err
 		}
+		progress("меняю тариф")
+		err = s.API.ResizeServer(ctx, srv.ID, plan.ID)
 	}
-	progress("меняю размер")
-	if err := s.API.ResizeServer(ctx, srv.ID, vcpu, ramGB, diskGB); err != nil {
+	if err != nil {
 		return nil, Explain(err)
 	}
 	out, err := s.API.WaitServer(ctx, srv.ID, "")

@@ -27,15 +27,16 @@ Also find:
 ## 2. Choose or create the server
 
 - Run `exodus server ls`. Reuse a server if the user names one.
-- To create one, propose a size and get a yes on the price (`exodus catalog`):
+- To create one, propose a plan and get a yes on the price (`exodus catalog`):
 
-| Workload | Size |
+| Workload | Plan |
 |---|---|
-| Bot or small worker | `1/1/20` |
-| Small web app + Postgres, or Docker builds of modest size | `2/2/40` |
-| Heavier builds (Next.js, Rust) or several services | `2/4/40` or more |
+| Bot or small worker | `lc-1` (1 vCPU, 1 GB) |
+| Small web app + Postgres, or Docker builds of modest size | `lc-3` (2 vCPU, 2 GB) |
+| Heavier builds (Next.js, Rust) or several services | `lc-4` (2 vCPU, 4 GB) or a Turbo plan (`tb-*`) |
+| Steady CPU load that must not share cores | Titan (`tt-*`, dedicated cores) |
 
-  `exodus server create <name> --size 1/1/20` waits until the server is running; the CLI key is already on it. MCP: `create_server`, then `wait_server` if it is still creating.
+  `exodus server create <name> --plan lc-1` waits until the server is running; the CLI key is already on it. MCP: `create_server`, then `wait_server` if it is still creating.
 - On a fresh server, wait for cloud-init first: `exodus exec <server> -- cloud-init status --wait`.
 
 ## 3. Prepare the server (once)
@@ -116,7 +117,7 @@ exodus exec app -- 'curl -fsS -o /dev/null -w "%{http_code}\n" http://localhost:
 ## 7. Report to the user
 
 Tell them:
-- the server, size and monthly price;
+- the server, plan and monthly price;
 - where the app lives (`/opt/<app>`);
 - how it runs (compose or a systemd unit name);
 - how to see logs;

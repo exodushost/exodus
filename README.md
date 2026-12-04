@@ -20,7 +20,7 @@ On Windows, download `exodus_windows_amd64.zip` from [Releases](https://github.c
 
 ```sh
 exodus login                             # opens the browser to approve access
-exodus server create web --size 2/4/40   # 2 vCPU, 4 GB RAM, 40 GB disk
+exodus server create web --plan lc-3     # 2 vCPU, 2 GB RAM, 35 GB disk (plans: exodus catalog)
 exodus ssh web
 ```
 
@@ -32,7 +32,7 @@ exodus exec web -- apt-get update        # run a command
 exodus upload . web:/opt/app             # upload a project (respects .gitignore)
 exodus cp web:/var/log/syslog .          # copy files
 exodus tunnel web 8080                   # open a server port on localhost
-exodus server resize web --size 4/8/80
+exodus server resize web --plan lc-4     # another plan of the same tier
 exodus server rm web
 ```
 
