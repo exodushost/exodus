@@ -1,17 +1,17 @@
 ---
 name: exodus-terraform
-description: Describe exodus.host infrastructure as code with the Terraform provider exodushost/exodus — servers, SSH keys, firewalls, VPC networks; import existing servers; plan and apply changes. Use when the user wants Terraform or OpenTofu for exodus.host, or asks to keep their exodus servers in code («terraform для exodus», «опиши серверы кодом»).
+description: Describe exodus.host infrastructure as code with the Terraform provider exodus.host/exodushost/exodus — servers, SSH keys, firewalls, VPC networks; import existing servers; plan and apply changes. Use when the user wants Terraform or OpenTofu for exodus.host, or asks to keep their exodus servers in code («terraform для exodus», «опиши серверы кодом»).
 ---
 
 # Terraform for exodus.host
 
-- Provider: `exodushost/exodus`. Source and docs: https://github.com/exodushost/terraform-provider-exodus (docs in `docs/`, examples in `examples/`).
+- Provider: `exodus.host/exodushost/exodus` (served by exodus.host itself, not registry.terraform.io; works with Terraform and OpenTofu, also from Russia). Source and docs: https://github.com/exodushost/terraform-provider-exodus (docs in `docs/`, examples in `examples/`).
 - Auth: a project API token in `EXODUS_TOKEN`. The user creates it in the panel under «API-токены». `exodus login` also stores one, but in the CLI config, not in the environment. Never write the token into `.tf` files or commit it.
 
 ```hcl
 terraform {
   required_providers {
-    exodus = { source = "exodushost/exodus" }
+    exodus = { source = "exodus.host/exodushost/exodus" }
   }
 }
 
@@ -61,4 +61,4 @@ output "ssh" {
 - Plans and regions follow `exodus catalog`; `vcpu`, `ram_gb` and `disk_gb` are read-only and come from the plan.
 - **Import existing servers:** `terraform import exodus_server.web <server-id>`. Get the id from `exodus server ls`. Same for keys, firewalls and VPCs.
 - **Money:** every `apply` that adds servers costs money hourly. Show the plan and get the user's yes before `apply`, and before `destroy`.
-- **Provider not found:** if `terraform init` cannot find `exodushost/exodus`, the provider may not be in the public registry yet. Tell the user, and use the `exodus` CLI meanwhile.
+- **Provider not found:** the source must be the full `exodus.host/exodushost/exodus`; the short `exodushost/exodus` points at registry.terraform.io, where the provider is not published.
