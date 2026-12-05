@@ -8,8 +8,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/exodushost/exodus/internal/i18n"
 	"github.com/exodushost/exodus/internal/testapi"
 )
+
+// The assertions below quote the Russian texts.
+func init() { i18n.Use("ru") }
 
 func connect(t *testing.T) *mcp.ClientSession {
 	t.Helper()

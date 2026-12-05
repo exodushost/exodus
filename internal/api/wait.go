@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // PollInterval is how often the wait helpers re-read state.
@@ -28,14 +30,14 @@ func (c *Client) WaitServer(ctx context.Context, id, want string) (*Server, erro
 		}
 		if !s.Busy() {
 			if s.Status == "error" {
-				msg := "операция завершилась ошибкой"
+				msg := i18n.T("операция завершилась ошибкой", "the operation failed")
 				if s.LastError != nil && *s.LastError != "" {
 					msg = *s.LastError
 				}
-				return s, fmt.Errorf("сервер %s: %s", s.Name, msg)
+				return s, fmt.Errorf(i18n.T("сервер %s: %s", "server %s: %s"), s.Name, msg)
 			}
 			if want != "" && s.Status != want {
-				return s, fmt.Errorf("сервер %s в статусе %s, ожидался %s", s.Name, s.Status, want)
+				return s, fmt.Errorf(i18n.T("сервер %s в статусе %s, ожидался %s", "server %s is %s, expected %s"), s.Name, s.Status, want)
 			}
 			return s, nil
 		}
@@ -59,11 +61,11 @@ func (c *Client) WaitServerGone(ctx context.Context, id string) error {
 			return nil
 		}
 		if s.Status == "error" {
-			msg := "удаление не удалось"
+			msg := i18n.T("удаление не удалось", "the deletion failed")
 			if s.LastError != nil {
 				msg = *s.LastError
 			}
-			return fmt.Errorf("сервер %s: %s", s.Name, msg)
+			return fmt.Errorf(i18n.T("сервер %s: %s", "server %s: %s"), s.Name, msg)
 		}
 		if err := sleep(ctx, PollInterval); err != nil {
 			return err
@@ -88,13 +90,13 @@ func (c *Client) WaitVPC(ctx context.Context, id string, deleting bool) (*VPC, e
 		case v == nil && deleting:
 			return nil, nil
 		case v == nil:
-			return nil, &APIError{Status: 404, Code: "not_found", Message: "сеть VPC не найдена"}
+			return nil, &APIError{Status: 404, Code: "not_found", Message: i18n.T("сеть VPC не найдена", "VPC network not found")}
 		case v.Status == "error":
-			msg := "ошибка"
+			msg := i18n.T("ошибка", "error")
 			if v.LastError != nil {
 				msg = *v.LastError
 			}
-			return v, fmt.Errorf("сеть %s: %s", v.Name, msg)
+			return v, fmt.Errorf(i18n.T("сеть %s: %s", "network %s: %s"), v.Name, msg)
 		case v.Status == "ready" && !deleting:
 			return v, nil
 		case v.Status == "deleted" && deleting:

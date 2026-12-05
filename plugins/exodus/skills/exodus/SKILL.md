@@ -14,14 +14,15 @@ exodus.host is a VPS hosting with hourly billing in rubles. Everything happens i
   - macOS/Linux: `brew install exodushost/tap/exodus` or `curl -fsSL https://exodus.host/install.sh | sh`.
   - Windows: download a release from https://github.com/exodushost/exodus/releases.
 - Add `-o json` to CLI commands whenever you parse their output.
+- The CLI prints English or Russian, following the system locale. `EXODUS_LANG=en` (or `ru`) forces one. The MCP tools always answer in English.
 
 ## Log in
 
 1. Check the login: `exodus whoami` (MCP: `whoami`).
 2. If not logged in, the user has to approve access in the browser. You cannot do that for them.
-   - **CLI:** run `exodus login --no-browser`. It prints a link and a code, then waits up to 10 minutes. Give it a long timeout or run it in the background. Show the user the link and code and ask them to click «Разрешить».
+   - **CLI:** run `exodus login --no-browser`. It prints a link and a code, then waits up to 10 minutes. Give it a long timeout or run it in the background. Show the user the link and code and ask them to click "Allow access" («Разрешить доступ» in the Russian panel).
    - **MCP:** call `login`, show `verification_url` and `user_code`, then call `login_status` until it returns `done`.
-3. Headless alternative: the user creates a token in the panel («API-токены») and you run `exodus login --token -`, feeding the token on stdin. Never echo the token.
+3. Headless alternative: the user creates a token in the panel ("API tokens", «API-токены» in Russian) and you run `exodus login --token -`, feeding the token on stdin. Never echo the token.
 
 ## Rules
 
@@ -108,12 +109,12 @@ The MCP tools mirror these:
 
 | Message / symptom | Fix |
 |---|---|
-| «вы не вошли» / not logged in | Log in (see above). |
-| «токен не принят» | The token was deleted in the panel: `exodus login` again. |
-| «сервер не принял SSH-ключ CLI» | `exodus server authorize <server>` (needs the server running; the CLI and MCP also do this automatically). |
-| «агент ноды не отвечает» / `ssh_available: false` | SSH forwarding on the node is down. Retry in a minute; if it persists, the user should contact support. |
+| "you are not logged in" / «вы не вошли» | Log in (see above). |
+| "the token was rejected" / «токен не принят» | The token was deleted in the panel: `exodus login` again. |
+| "rejected the CLI's SSH key" / «сервер не принял SSH-ключ CLI» | `exodus server authorize <server>` (needs the server running; the CLI and MCP also do this automatically). |
+| "the node agent is not responding" / «агент ноды не отвечает» / `ssh_available: false` | SSH forwarding on the node is down. Retry in a minute; if it persists, the user should contact support. |
 | Server status `error` | See `exodus server show <server>` and `exodus server history <server>`. |
 | Balance suspended | Servers are stopped until the user tops up at https://exodus.host/panel/billing. |
-| «ключ хоста изменился» | The host key changed. Only expected after a reinstall; otherwise treat it as suspicious and tell the user. |
+| "the host key … has changed" / «ключ хоста … изменился» | The host key changed. Only expected after a reinstall; otherwise treat it as suspicious and tell the user. |
 
 For deploying an application, see the `exodus-deploy` skill. For infrastructure as code, see `exodus-terraform`.

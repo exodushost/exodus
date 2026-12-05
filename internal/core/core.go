@@ -17,6 +17,7 @@ import (
 
 	"github.com/exodushost/exodus/internal/api"
 	"github.com/exodushost/exodus/internal/config"
+	"github.com/exodushost/exodus/internal/i18n"
 	"github.com/exodushost/exodus/internal/sshx"
 )
 
@@ -27,7 +28,7 @@ var Version = "dev"
 func UserAgent(program string) string { return program + "/" + Version }
 
 // ErrNotLoggedIn: no saved login and no EXODUS_TOKEN.
-var ErrNotLoggedIn = errors.New("вы не вошли в exodus.host: выполните `exodus login`")
+var ErrNotLoggedIn = i18n.Error("вы не вошли в exodus.host: выполните `exodus login`", "you are not logged in to exodus.host: run `exodus login`")
 
 // Session is a client for the active login.
 type Session struct {
@@ -84,7 +85,7 @@ func Open(ctx context.Context, contextName, program string) (*Session, error) {
 // Explain turns a revoked-token error into advice.
 func Explain(err error) error {
 	if api.IsUnauthorized(err) {
-		return fmt.Errorf("%w. Войдите заново: exodus login", err)
+		return fmt.Errorf(i18n.T("%w. Войдите заново: exodus login", "%w. Log in again: exodus login"), err)
 	}
 	return err
 }
@@ -95,7 +96,7 @@ func Explain(err error) error {
 func (s *Session) ResolveServer(ctx context.Context, ref string) (*api.Server, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		return nil, errors.New("укажите сервер: имя или id")
+		return nil, errors.New(i18n.T("укажите сервер: имя или id", "name a server: its name or id"))
 	}
 	all, err := s.API.Servers(ctx)
 	if err != nil {
@@ -129,10 +130,10 @@ func pickServer(all []api.Server, ref string) (*api.Server, error) {
 				ids[i] = srv.ID
 			}
 			sort.Strings(ids)
-			return nil, fmt.Errorf("под именем %q несколько серверов, укажите id: %s", ref, strings.Join(ids, ", "))
+			return nil, fmt.Errorf(i18n.T("под именем %q несколько серверов, укажите id: %s", "several servers are named %q, give an id: %s"), ref, strings.Join(ids, ", "))
 		}
 	}
-	return nil, fmt.Errorf("сервер %q не найден (список: exodus server ls)", ref)
+	return nil, fmt.Errorf(i18n.T("сервер %q не найден (список: exodus server ls)", "server %q not found (list: exodus server ls)"), ref)
 }
 
 // ── The CLI's SSH key ───────────────────────────────────────────────────────
@@ -206,11 +207,11 @@ func (s *Session) EnsureProjectKey(ctx context.Context) (string, error) {
 // Target is where to SSH to; the server must be running with SSH forwarded.
 func Target(srv *api.Server) (sshx.Target, error) {
 	if srv.Status != "running" {
-		return sshx.Target{}, fmt.Errorf("сервер %s в статусе %s, а подключиться можно к запущенному (exodus server start %s)", srv.Name, srv.Status, srv.Name)
+		return sshx.Target{}, fmt.Errorf(i18n.T("сервер %s в статусе %s, а подключиться можно к запущенному (exodus server start %s)", "server %s is %s, and only a running server can be connected to (exodus server start %s)"), srv.Name, srv.Status, srv.Name)
 	}
 	host, port, ok := srv.SSHAddress()
 	if !ok {
-		return sshx.Target{}, fmt.Errorf("у сервера %s ещё нет SSH-адреса", srv.Name)
+		return sshx.Target{}, fmt.Errorf(i18n.T("у сервера %s ещё нет SSH-адреса", "server %s has no SSH address yet"), srv.Name)
 	}
 	return sshx.Target{ServerID: srv.ID, Name: srv.Name, Host: host, Port: port}, nil
 }
@@ -232,7 +233,7 @@ func (s *Session) Dial(ctx context.Context, srv *api.Server) (*ssh.Client, error
 		return c, err
 	}
 	if aerr := s.Authorize(ctx, srv); aerr != nil {
-		return nil, fmt.Errorf("%w; добавить ключ автоматически не вышло: %v", err, aerr)
+		return nil, fmt.Errorf(i18n.T("%w; добавить ключ автоматически не вышло: %v", "%w; adding the key automatically failed: %v"), err, aerr)
 	}
 	if key, err = s.Key(); err != nil {
 		return nil, err
@@ -260,7 +261,7 @@ func (s *Session) dialRetry(ctx context.Context, t sshx.Target, key *sshx.Key, s
 			return c, err
 		}
 		if !told {
-			s.progress(fmt.Sprintf("жду, пока на %s запустится SSH…", srv.Name))
+			s.progress(fmt.Sprintf(i18n.T("жду, пока на %s запустится SSH…", "waiting for SSH to start on %s…"), srv.Name))
 			told = true
 		}
 		select {
@@ -306,10 +307,10 @@ func (s *Session) Authorize(ctx context.Context, srv *api.Server) error {
 // ── Plans ───────────────────────────────────────────────────────────────────
 
 // Tiers in display order with their names.
-var Tiers = []struct{ ID, Name, About string }{
-	{"lowcost", "Low Cost", "общие vCPU, порт до 1 Гбит/с"},
-	{"turbo", "Turbo", "vCPU с повышенным приоритетом, порт до 10 Гбит/с"},
-	{"titan", "Titan", "выделенные физические ядра, порт до 10 Гбит/с"},
+var Tiers = []struct{ ID, Name, AboutRu, AboutEn string }{
+	{"lowcost", "Low Cost", "общие vCPU, порт до 1 Гбит/с", "shared vCPUs, port up to 1 Gbit/s"},
+	{"turbo", "Turbo", "vCPU с повышенным приоритетом, порт до 10 Гбит/с", "vCPUs with raised priority, port up to 10 Gbit/s"},
+	{"titan", "Titan", "выделенные физические ядра, порт до 10 Гбит/с", "dedicated physical cores, port up to 10 Gbit/s"},
 }
 
 // TierName is the display name of a tier id.
@@ -331,37 +332,29 @@ func FindPlan(cat *api.Catalog, id string) (*api.CatalogPlan, error) {
 		}
 		ids[i] = cat.Plans[i].ID
 	}
-	return nil, fmt.Errorf("тарифа %q нет; есть: %s (подробно: exodus catalog)", id, strings.Join(ids, ", "))
+	return nil, fmt.Errorf(i18n.T("тарифа %q нет; есть: %s (подробно: exodus catalog)", "no plan %q; available: %s (details: exodus catalog)"), id, strings.Join(ids, ", "))
 }
 
-// CPULabel is «4 vCPU» or, for dedicated cores, «2 ядра».
+// CPULabel is «4 vCPU» or, for dedicated cores, «2 ядра» / "2 cores".
 func CPULabel(vcpu int64, dedicated bool) string {
 	if !dedicated {
 		return fmt.Sprintf("%d vCPU", vcpu)
 	}
-	m10, m100 := vcpu%10, vcpu%100
-	word := "ядер"
-	switch {
-	case m10 == 1 && m100 != 11:
-		word = "ядро"
-	case m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14):
-		word = "ядра"
-	}
-	return fmt.Sprintf("%d %s", vcpu, word)
+	return fmt.Sprintf("%d %s", vcpu, i18n.Plural(vcpu, "ядро", "ядра", "ядер", "core", "cores"))
 }
 
 // PortSpeed is «100 Мбит/с» or «10 Гбит/с».
 func PortSpeed(mbps int64) string {
 	if mbps >= 1000 && mbps%1000 == 0 {
-		return fmt.Sprintf("%d Гбит/с", mbps/1000)
+		return fmt.Sprintf(i18n.T("%d Гбит/с", "%d Gbit/s"), mbps/1000)
 	}
-	return fmt.Sprintf("%d Мбит/с", mbps)
+	return fmt.Sprintf(i18n.T("%d Мбит/с", "%d Mbit/s"), mbps)
 }
 
 // Traffic is bytes as «1.2 ТБ» or «340 ГБ».
 func Traffic(bytes int64) string {
 	if bytes >= 1e12 {
-		return strings.TrimSuffix(strconv.FormatFloat(float64(bytes)/1e12, 'f', 1, 64), ".0") + " ТБ"
+		return strings.TrimSuffix(strconv.FormatFloat(float64(bytes)/1e12, 'f', 1, 64), ".0") + i18n.T(" ТБ", " TB")
 	}
-	return fmt.Sprintf("%d ГБ", (bytes+5e8)/1e9)
+	return fmt.Sprintf(i18n.T("%d ГБ", "%d GB"), (bytes+5e8)/1e9)
 }

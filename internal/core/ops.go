@@ -9,6 +9,7 @@ import (
 
 	"github.com/exodushost/exodus/internal/api"
 	"github.com/exodushost/exodus/internal/config"
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // DefaultImage and DefaultPlan are used when none is given.
@@ -37,7 +38,7 @@ type CreateOptions struct {
 // Wait, waits until it runs. The root password is returned once.
 func (s *Session) CreateServer(ctx context.Context, o CreateOptions) (*api.Server, string, error) {
 	if strings.TrimSpace(o.Name) == "" {
-		return nil, "", errors.New("укажите имя сервера")
+		return nil, "", errors.New(i18n.T("укажите имя сервера", "give the server a name"))
 	}
 	cat, err := s.API.Catalog(ctx)
 	if err != nil {
@@ -57,7 +58,7 @@ func (s *Session) CreateServer(ctx context.Context, o CreateOptions) (*api.Serve
 		for i, im := range cat.Images {
 			ids[i] = im.ID
 		}
-		return nil, "", fmt.Errorf("образа %q нет; есть: %s", o.Image, strings.Join(ids, ", "))
+		return nil, "", fmt.Errorf(i18n.T("образа %q нет; есть: %s", "no image %q; available: %s"), o.Image, strings.Join(ids, ", "))
 	}
 	if o.Plan == "" {
 		o.Plan = DefaultPlan
@@ -67,7 +68,7 @@ func (s *Session) CreateServer(ctx context.Context, o CreateOptions) (*api.Serve
 		return nil, "", err
 	}
 	if plan.DiskGB < image.MinDiskGB {
-		return nil, "", fmt.Errorf("образу %s нужен диск от %d ГБ, а у тарифа %s %d ГБ: выберите тариф побольше",
+		return nil, "", fmt.Errorf(i18n.T("образу %s нужен диск от %d ГБ, а у тарифа %s %d ГБ: выберите тариф побольше", "image %s needs a disk of at least %d GB, and plan %s has %d GB: choose a larger plan"),
 			image.ID, image.MinDiskGB, plan.ID, plan.DiskGB)
 	}
 	region, err := pickRegion(cat, image, plan, o.Region)
@@ -128,15 +129,15 @@ func pickRegion(cat *api.Catalog, image *api.CatalogImage, plan *api.CatalogPlan
 		for _, r := range cat.Regions {
 			if strings.EqualFold(r.ID, want) || strings.EqualFold(r.Code, want) {
 				if !r.Available || !offered(r.ID) {
-					return "", fmt.Errorf("в регионе %s (%s) сейчас нельзя создать сервер с %s", r.ID, r.Name, image.ID)
+					return "", fmt.Errorf(i18n.T("в регионе %s (%s) сейчас нельзя создать сервер с %s", "region %s (%s) cannot take a server with %s right now"), r.ID, r.Name, image.ID)
 				}
 				if !containsStr(plan.Regions, r.ID) {
-					return "", fmt.Errorf("тариф %s в регионе %s (%s) сейчас распродан", plan.ID, r.ID, r.Name)
+					return "", fmt.Errorf(i18n.T("тариф %s в регионе %s (%s) сейчас распродан", "plan %s is sold out in region %s (%s) right now"), plan.ID, r.ID, r.Name)
 				}
 				return r.ID, nil
 			}
 		}
-		return "", fmt.Errorf("региона %q нет (список: exodus catalog)", want)
+		return "", fmt.Errorf(i18n.T("региона %q нет (список: exodus catalog)", "no region %q (list: exodus catalog)"), want)
 	}
 	for _, r := range cat.Regions {
 		if r.Available && offered(r.ID) && containsStr(plan.Regions, r.ID) {
@@ -144,9 +145,9 @@ func pickRegion(cat *api.Catalog, image *api.CatalogImage, plan *api.CatalogPlan
 		}
 	}
 	if len(plan.Regions) == 0 {
-		return "", fmt.Errorf("тариф %s сейчас распродан; другие: exodus catalog", plan.ID)
+		return "", fmt.Errorf(i18n.T("тариф %s сейчас распродан; другие: exodus catalog", "plan %s is sold out right now; others: exodus catalog"), plan.ID)
 	}
-	return "", errors.New("сейчас нет региона, где можно создать сервер")
+	return "", errors.New(i18n.T("сейчас нет региона, где можно создать сервер", "no region can take a new server right now"))
 }
 
 // Resize moves the server to another plan of the same tier; the disk never
@@ -168,26 +169,26 @@ func (s *Session) Resize(ctx context.Context, srv *api.Server, planID string, pr
 		return srv, nil
 	}
 	if srv.PlanTier != nil && *srv.PlanTier != plan.Tier {
-		return nil, fmt.Errorf("сменить можно только на тариф той же линейки (%s); для другой создайте новый сервер",
+		return nil, fmt.Errorf(i18n.T("сменить можно только на тариф той же линейки (%s); для другой создайте новый сервер", "the plan can only be changed within its tier (%s); for another tier create a new server"),
 			TierName(*srv.PlanTier))
 	}
 	if plan.DiskGB < srv.DiskGB {
-		return nil, fmt.Errorf("диск нельзя уменьшить: сейчас %d ГБ, у тарифа %s %d ГБ", srv.DiskGB, plan.ID, plan.DiskGB)
+		return nil, fmt.Errorf(i18n.T("диск нельзя уменьшить: сейчас %d ГБ, у тарифа %s %d ГБ", "the disk cannot shrink: it is %d GB now, and plan %s has %d GB"), srv.DiskGB, plan.ID, plan.DiskGB)
 	}
 	restart := false
-	progress("меняю тариф")
+	progress(i18n.T("меняю тариф", "changing the plan"))
 	err = s.API.ResizeServer(ctx, srv.ID, plan.ID)
 	var apiErr *api.APIError
 	if errors.As(err, &apiErr) && apiErr.Code == "must_stop" && srv.Status == "running" {
 		restart = true
-		progress("выключаю сервер")
+		progress(i18n.T("выключаю сервер", "shutting the server down"))
 		if err := s.API.ServerAction(ctx, srv.ID, "shutdown"); err != nil {
 			return nil, Explain(err)
 		}
 		if _, err := s.API.WaitServer(ctx, srv.ID, "stopped"); err != nil {
 			return nil, err
 		}
-		progress("меняю тариф")
+		progress(i18n.T("меняю тариф", "changing the plan"))
 		err = s.API.ResizeServer(ctx, srv.ID, plan.ID)
 	}
 	if err != nil {
@@ -198,7 +199,7 @@ func (s *Session) Resize(ctx context.Context, srv *api.Server, planID string, pr
 		return out, err
 	}
 	if restart {
-		progress("включаю сервер")
+		progress(i18n.T("включаю сервер", "starting the server"))
 		if err := s.API.ServerAction(ctx, srv.ID, "start"); err != nil {
 			return nil, Explain(err)
 		}
@@ -211,7 +212,7 @@ func (s *Session) Resize(ctx context.Context, srv *api.Server, planID string, pr
 func (s *Session) Power(ctx context.Context, srv *api.Server, action string, wait bool) (*api.Server, error) {
 	want := map[string]string{"start": "running", "reboot": "running", "shutdown": "stopped", "stop": "stopped"}[action]
 	if want == "" {
-		return nil, fmt.Errorf("действие %q: можно start, shutdown, stop, reboot", action)
+		return nil, fmt.Errorf(i18n.T("действие %q: можно start, shutdown, stop, reboot", "action %q: use start, shutdown, stop or reboot"), action)
 	}
 	if err := s.API.ServerAction(ctx, srv.ID, action); err != nil {
 		return nil, Explain(err)
@@ -238,7 +239,7 @@ func (s *Session) resolveKeys(ctx context.Context, refs []string) ([]string, err
 			}
 		}
 		if found == "" {
-			return nil, fmt.Errorf("SSH-ключ %q не найден (список: exodus ssh-key ls)", ref)
+			return nil, fmt.Errorf(i18n.T("SSH-ключ %q не найден (список: exodus ssh-key ls)", "SSH key %q not found (list: exodus ssh-key ls)"), ref)
 		}
 		ids = append(ids, found)
 	}
@@ -285,9 +286,9 @@ func pickFirewall(all []api.Firewall, ref string) (*api.Firewall, error) {
 	case 1:
 		return &match[0], nil
 	case 0:
-		return nil, fmt.Errorf("firewall %q не найден (список: exodus firewall ls)", ref)
+		return nil, fmt.Errorf(i18n.T("firewall %q не найден (список: exodus firewall ls)", "firewall %q not found (list: exodus firewall ls)"), ref)
 	}
-	return nil, fmt.Errorf("firewall с именем %q не один, укажите id", ref)
+	return nil, fmt.Errorf(i18n.T("firewall с именем %q не один, укажите id", "more than one firewall is named %q, give an id"), ref)
 }
 
 // ResolveVPC finds a VPC by name or id.
@@ -309,9 +310,9 @@ func (s *Session) ResolveVPC(ctx context.Context, ref string) (*api.VPC, error) 
 	case 1:
 		return &match[0], nil
 	case 0:
-		return nil, fmt.Errorf("сеть VPC %q не найдена (список: exodus vpc ls)", ref)
+		return nil, fmt.Errorf(i18n.T("сеть VPC %q не найдена (список: exodus vpc ls)", "VPC network %q not found (list: exodus vpc ls)"), ref)
 	}
-	return nil, fmt.Errorf("сетей с именем %q несколько, укажите id", ref)
+	return nil, fmt.Errorf(i18n.T("сетей с именем %q несколько, укажите id", "several networks are named %q, give an id"), ref)
 }
 
 // ResolveSnapshot finds a snapshot by name or id.
@@ -333,9 +334,9 @@ func (s *Session) ResolveSnapshot(ctx context.Context, ref string) (*api.Snapsho
 	case 1:
 		return &match[0], nil
 	case 0:
-		return nil, fmt.Errorf("снапшот %q не найден (список: exodus snapshot ls)", ref)
+		return nil, fmt.Errorf(i18n.T("снапшот %q не найден (список: exodus snapshot ls)", "snapshot %q not found (list: exodus snapshot ls)"), ref)
 	}
-	return nil, fmt.Errorf("снапшотов с именем %q несколько, укажите id", ref)
+	return nil, fmt.Errorf(i18n.T("снапшотов с именем %q несколько, укажите id", "several snapshots are named %q, give an id"), ref)
 }
 
 // ResolveVolume finds a volume by name or id.
@@ -357,9 +358,9 @@ func (s *Session) ResolveVolume(ctx context.Context, ref string) (*api.Volume, e
 	case 1:
 		return &match[0], nil
 	case 0:
-		return nil, fmt.Errorf("диск %q не найден (список: exodus volume ls)", ref)
+		return nil, fmt.Errorf(i18n.T("диск %q не найден (список: exodus volume ls)", "disk %q not found (list: exodus volume ls)"), ref)
 	}
-	return nil, fmt.Errorf("дисков с именем %q несколько, укажите id", ref)
+	return nil, fmt.Errorf(i18n.T("дисков с именем %q несколько, укажите id", "several disks are named %q, give an id"), ref)
 }
 
 func containsStr(list []string, v string) bool {
@@ -405,7 +406,7 @@ func PollLogin(ctx context.Context, c *api.Client, start *api.LoginStart) (*api.
 		case <-time.After(interval):
 		}
 	}
-	return nil, errors.New("код входа истёк, запустите вход ещё раз")
+	return nil, errors.New(i18n.T("код входа истёк, запустите вход ещё раз", "the login code has expired, start the login again"))
 }
 
 // SaveLogin checks a token, stores it as the current login and registers the
@@ -434,7 +435,7 @@ func SaveLogin(ctx context.Context, endpoint, token, program string) (*Session, 
 	}
 	s := &Session{API: c, Dir: dir, Config: cfg, Name: name, Context: entry, Project: info.ProjectName}
 	if _, err := s.EnsureProjectKey(ctx); err != nil {
-		return s, name, fmt.Errorf("вход сохранён, но SSH-ключ CLI не добавлен в проект: %w", err)
+		return s, name, fmt.Errorf(i18n.T("вход сохранён, но SSH-ключ CLI не добавлен в проект: %w", "the login is saved, but the CLI's SSH key was not added to the project: %w"), err)
 	}
 	return s, name, nil
 }

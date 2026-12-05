@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // DefaultExcludes are skipped when a directory isn't a git work tree.
@@ -130,7 +133,7 @@ type UploadStats struct {
 func SafeToClean(dest string) error {
 	clean := path.Clean(dest)
 	if !path.IsAbs(clean) || strings.Count(clean, "/") < 2 {
-		return fmt.Errorf("--clean работает только для каталога глубже первого уровня, например /opt/app (получено %q)", dest)
+		return fmt.Errorf(i18n.T("--clean работает только для каталога глубже первого уровня, например /opt/app (получено %q)", "--clean works only for a directory below the first level, for example /opt/app (got %q)"), dest)
 	}
 	return nil
 }
@@ -175,7 +178,7 @@ func Upload(ctx context.Context, c *ssh.Client, local, dest string, clean bool) 
 	}
 	if clean {
 		if !info.IsDir() {
-			return nil, fmt.Errorf("--clean только для каталогов")
+			return nil, errors.New(i18n.T("--clean только для каталогов", "--clean is only for directories"))
 		}
 		if err := SafeToClean(dest); err != nil {
 			return nil, err
@@ -200,7 +203,7 @@ func Upload(ctx context.Context, c *ssh.Client, local, dest string, clean bool) 
 		return nil, err
 	}
 	if res.ExitCode != 0 {
-		return nil, fmt.Errorf("распаковка на сервере не удалась (код %d): %s", res.ExitCode, strings.TrimSpace(res.Stderr))
+		return nil, fmt.Errorf(i18n.T("распаковка на сервере не удалась (код %d): %s", "unpacking on the server failed (code %d): %s"), res.ExitCode, strings.TrimSpace(res.Stderr))
 	}
 	return stats, nil
 }
@@ -216,7 +219,7 @@ func WriteFile(ctx context.Context, c *ssh.Client, p string, content []byte, mod
 		return err
 	}
 	if res.ExitCode != 0 {
-		return fmt.Errorf("запись %s не удалась (код %d): %s", p, res.ExitCode, strings.TrimSpace(res.Stderr))
+		return fmt.Errorf(i18n.T("запись %s не удалась (код %d): %s", "writing %s failed (code %d): %s"), p, res.ExitCode, strings.TrimSpace(res.Stderr))
 	}
 	return nil
 }
@@ -229,7 +232,7 @@ func ReadFile(ctx context.Context, c *ssh.Client, p string, limit int) (content 
 		return "", 0, err
 	}
 	if res.ExitCode != 0 {
-		return "", 0, fmt.Errorf("чтение %s не удалось: %s", p, strings.TrimSpace(res.Stderr))
+		return "", 0, fmt.Errorf(i18n.T("чтение %s не удалось: %s", "reading %s failed: %s"), p, strings.TrimSpace(res.Stderr))
 	}
 	first, rest, _ := strings.Cut(res.Stdout, "\n")
 	fmt.Sscan(strings.TrimSpace(first), &size)

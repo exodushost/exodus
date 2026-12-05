@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // Target is where a server's SSH listens. Servers share the node's public
@@ -62,7 +64,7 @@ func SSHArgs(dir string, t Target, keyPath string, extra []string, command []str
 func Run(name string, args []string) (int, error) {
 	path, err := exec.LookPath(name)
 	if err != nil {
-		return -1, fmt.Errorf("не найден %s: установите OpenSSH-клиент", name)
+		return -1, fmt.Errorf(i18n.T("не найден %s: установите OpenSSH-клиент", "%s not found: install the OpenSSH client"), name)
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

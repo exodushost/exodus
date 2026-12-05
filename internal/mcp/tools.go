@@ -120,7 +120,7 @@ type snapshotRef struct {
 
 func (h *handlers) register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "login", Annotations: mutating,
-		Description: "Start logging this computer in to exodus.host. Opens the approval page in the browser and returns a link and a code: show both to the user, ask them to check the code and click «Разрешить», then call login_status."},
+		Description: "Start logging this computer in to exodus.host. Opens the approval page in the browser and returns a link and a code: show both to the user, ask them to check the code and click the allow button (\"Allow access\"), then call login_status."},
 		h.loginStart)
 	mcp.AddTool(s, &mcp.Tool{Name: "login_status", Annotations: readOnly,
 		Description: "Wait (up to ~45 s) for the login started by `login` to be approved. Returns state pending, done or failed."},
@@ -209,7 +209,7 @@ func (h *handlers) loginStart(ctx context.Context, _ *mcp.CallToolRequest, _ noI
 		"verification_url": start.VerificationURL,
 		"user_code":        start.UserCode,
 		"expires_in":       start.ExpiresIn,
-		"next":             "Show the user the link and the code. They open the link (it may already be open), check the code and click «Разрешить». Then call login_status.",
+		"next":             "Show the user the link and the code. They open the link (it may already be open), check the code and click the allow button (\"Allow access\"). Then call login_status.",
 	}, nil
 }
 

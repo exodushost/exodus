@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // ServerName is the MCP server's name in every agent's config.
@@ -115,7 +117,7 @@ func Find(e *Env, ids []string) ([]*Agent, error) {
 			}
 		}
 		if match == nil {
-			return nil, fmt.Errorf("агент %q неизвестен; можно: claude-code, codex, cursor, claude-desktop", id)
+			return nil, fmt.Errorf(i18n.T("агент %q неизвестен; можно: claude-code, codex, cursor, claude-desktop", "unknown agent %q; choose from: claude-code, codex, cursor, claude-desktop"), id)
 		}
 		out = append(out, match)
 	}
@@ -259,7 +261,7 @@ func mergeJSON(path string, server map[string]any) error {
 	case err == nil:
 		if len(bytes.TrimSpace(data)) > 0 {
 			if err := json.Unmarshal(data, &doc); err != nil {
-				return fmt.Errorf("%s: не JSON, не трогаю: %w", path, err)
+				return fmt.Errorf(i18n.T("%s: не JSON, не трогаю: %w", "%s: not JSON, leaving it alone: %w"), path, err)
 			}
 		}
 		if err := os.WriteFile(path+".bak", data, 0o600); err != nil {

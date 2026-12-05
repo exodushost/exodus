@@ -56,9 +56,9 @@ homebrew_casks:
       owner: exodushost
       name: homebrew-tap
     caveats: |
-      Начало работы:
-        exodus login            # вход через браузер
-        exodus agents install   # MCP и скиллы для Claude Code, Codex, Cursor, Claude Desktop
+      Getting started:
+        exodus login            # log in through the browser
+        exodus agents install   # MCP and skills for Claude Code, Codex, Cursor, Claude Desktop
     hooks:
       post:
         # The binary isn't notarized; brew would otherwise leave it quarantined.

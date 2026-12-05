@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // Context is one login: an API token and the project it belongs to.
@@ -113,7 +115,7 @@ func (c *Config) Active(name string) (string, *Context, error) {
 	}
 	ctx, ok := c.Contexts[name]
 	if !ok {
-		return "", nil, fmt.Errorf("нет входа с именем %q; список: exodus context ls", name)
+		return "", nil, fmt.Errorf(i18n.T("нет входа с именем %q; список: exodus context ls", "no login named %q; list: exodus context ls"), name)
 	}
 	return name, ctx, nil
 }

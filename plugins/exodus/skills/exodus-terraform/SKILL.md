@@ -6,7 +6,7 @@ description: Describe exodus.host infrastructure as code with the Terraform prov
 # Terraform for exodus.host
 
 - Provider: `exodus.host/exodushost/exodus` (served by exodus.host itself, not registry.terraform.io; works with Terraform and OpenTofu, also from Russia). Source and docs: https://github.com/exodushost/terraform-provider-exodus (docs in `docs/`, examples in `examples/`).
-- Auth: a project API token in `EXODUS_TOKEN`. The user creates it in the panel under «API-токены». `exodus login` also stores one, but in the CLI config, not in the environment. Never write the token into `.tf` files or commit it.
+- Auth: a project API token in `EXODUS_TOKEN`. The user creates it in the panel under "API tokens" («API-токены» in Russian). `exodus login` also stores one, but in the CLI config, not in the environment. Never write the token into `.tf` files or commit it.
 
 ```hcl
 terraform {

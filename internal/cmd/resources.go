@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/exodushost/exodus/internal/api"
 	"github.com/exodushost/exodus/internal/core"
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 func lsCmd(short string, run func(cmd *cobra.Command, s *core.Session) error) *cobra.Command {
@@ -29,8 +31,8 @@ func lsCmd(short string, run func(cmd *cobra.Command, s *core.Session) error) *c
 // ── SSH keys ────────────────────────────────────────────────────────────────
 
 func sshKeyCmd() *cobra.Command {
-	c := &cobra.Command{Use: "ssh-key", Aliases: []string{"ssh-keys", "key"}, Short: "SSH-ключи проекта"}
-	c.AddCommand(lsCmd("Список ключей", func(cmd *cobra.Command, s *core.Session) error {
+	c := &cobra.Command{Use: "ssh-key", Aliases: []string{"ssh-keys", "key"}, Short: i18n.T("SSH-ключи проекта", "The project's SSH keys")}
+	c.AddCommand(lsCmd(i18n.T("Список ключей", "List keys"), func(cmd *cobra.Command, s *core.Session) error {
 		keys, err := s.API.SSHKeys(cmd.Context())
 		if err != nil {
 			return core.Explain(err)
@@ -38,7 +40,7 @@ func sshKeyCmd() *cobra.Command {
 		if jsonOut() {
 			return printJSON(cmd.OutOrStdout(), keys)
 		}
-		rows := [][]string{{"ИМЯ", "ОТПЕЧАТОК", "ID"}}
+		rows := [][]string{{i18n.T("ИМЯ", "NAME"), i18n.T("ОТПЕЧАТОК", "FINGERPRINT"), "ID"}}
 		for _, k := range keys {
 			rows = append(rows, []string{k.Name, k.Fingerprint, k.ID})
 		}
@@ -47,8 +49,8 @@ func sshKeyCmd() *cobra.Command {
 	}))
 	var name string
 	add := &cobra.Command{
-		Use:     "add <файл.pub | ->",
-		Short:   "Добавить публичный ключ (из файла или stdin)",
+		Use:     i18n.T("add <файл.pub | ->", "add <file.pub | ->"),
+		Short:   i18n.T("Добавить публичный ключ (из файла или stdin)", "Add a public key (from a file or stdin)"),
 		Example: "  exodus ssh-key add ~/.ssh/id_ed25519.pub --name laptop",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -72,13 +74,13 @@ func sshKeyCmd() *cobra.Command {
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), k)
 			}
-			info("Ключ %s добавлен (%s). Он попадёт на новые серверы с --ssh-key %q.", k.Name, k.Fingerprint, k.Name)
+			info(i18n.T("Ключ %s добавлен (%s). Он попадёт на новые серверы с --ssh-key %q.", "Key %s added (%s). New servers get it with --ssh-key %q."), k.Name, k.Fingerprint, k.Name)
 			return nil
 		},
 	}
-	add.Flags().StringVar(&name, "name", "", "название; по умолчанию комментарий ключа")
+	add.Flags().StringVar(&name, "name", "", i18n.T("название; по умолчанию комментарий ключа", "name; the key's comment by default"))
 	c.AddCommand(add, &cobra.Command{
-		Use: "rm <ключ>", Aliases: []string{"delete", "remove"}, Short: "Удалить ключ из проекта (с серверов он не пропадёт)",
+		Use: i18n.T("rm <ключ>", "rm <key>"), Aliases: []string{"delete", "remove"}, Short: i18n.T("Удалить ключ из проекта (с серверов он не пропадёт)", "Remove a key from the project (it stays on the servers)"),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -94,11 +96,11 @@ func sshKeyCmd() *cobra.Command {
 					if err := s.API.DeleteSSHKey(cmd.Context(), k.ID); err != nil {
 						return core.Explain(err)
 					}
-					info("Ключ %s удалён из проекта.", k.Name)
+					info(i18n.T("Ключ %s удалён из проекта.", "Key %s removed from the project."), k.Name)
 					return nil
 				}
 			}
-			return fmt.Errorf("ключ %q не найден", args[0])
+			return fmt.Errorf(i18n.T("ключ %q не найден", "key %q not found"), args[0])
 		},
 	})
 	return c
@@ -111,13 +113,13 @@ func sshKeyCmd() *cobra.Command {
 func ParseRule(spec string) (api.Rule, error) {
 	f := strings.Fields(spec)
 	if len(f) == 0 {
-		return api.Rule{}, fmt.Errorf("пустое правило")
+		return api.Rule{}, errors.New(i18n.T("пустое правило", "empty rule"))
 	}
 	r := api.Rule{Protocol: strings.ToLower(f[0])}
 	switch r.Protocol {
 	case "tcp", "udp", "icmp", "any":
 	default:
-		return r, fmt.Errorf("правило %q: протокол tcp, udp, icmp или any", spec)
+		return r, fmt.Errorf(i18n.T("правило %q: протокол tcp, udp, icmp или any", "rule %q: the protocol is tcp, udp, icmp or any"), spec)
 	}
 	f = f[1:]
 	if len(f) > 0 && f[0] != "from" {
@@ -131,7 +133,7 @@ func ParseRule(spec string) (api.Rule, error) {
 		f = f[2:]
 	}
 	if len(f) > 0 {
-		return r, fmt.Errorf("правило %q: формат «протокол [порты] [from адрес]», например «tcp 80,443» или «tcp 22 from 1.2.3.4»", spec)
+		return r, fmt.Errorf(i18n.T("правило %q: формат «протокол [порты] [from адрес]», например «tcp 80,443» или «tcp 22 from 1.2.3.4»", "rule %q: the format is \"protocol [ports] [from address]\", for example \"tcp 80,443\" or \"tcp 22 from 1.2.3.4\""), spec)
 	}
 	return r, nil
 }
@@ -162,13 +164,16 @@ func parseRules(specs []string) ([]api.Rule, error) {
 func firewallCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use: "firewall", Aliases: []string{"firewalls", "fw"},
-		Short: "Firewall: разрешённый входящий трафик",
-		Long: `Firewall — список правил, что разрешено принимать серверу. Правило:
+		Short: i18n.T("Firewall: разрешённый входящий трафик", "Firewall: allowed inbound traffic"),
+		Long: i18n.T(`Firewall — список правил, что разрешено принимать серверу. Правило:
 «протокол [порты] [from адрес]»: tcp 22, tcp 80,443, udp 51820, tcp 5432 from
 10.20.0.0/24, icmp. Без firewall сервер принимает всё; снаружи сейчас
-доступен только SSH-порт, так что правила важны прежде всего внутри VPC.`,
+доступен только SSH-порт, так что правила важны прежде всего внутри VPC.`, `A firewall is a list of rules for what a server may receive. A rule is
+"protocol [ports] [from address]": tcp 22, tcp 80,443, udp 51820, tcp 5432 from
+10.20.0.0/24, icmp. Without a firewall a server accepts everything; from outside
+only the SSH port is reachable right now, so rules matter mostly inside a VPC.`),
 	}
-	c.AddCommand(lsCmd("Список firewall", func(cmd *cobra.Command, s *core.Session) error {
+	c.AddCommand(lsCmd(i18n.T("Список firewall", "List firewalls"), func(cmd *cobra.Command, s *core.Session) error {
 		all, err := s.API.Firewalls(cmd.Context())
 		if err != nil {
 			return core.Explain(err)
@@ -176,7 +181,7 @@ func firewallCmd() *cobra.Command {
 		if jsonOut() {
 			return printJSON(cmd.OutOrStdout(), all)
 		}
-		rows := [][]string{{"ИМЯ", "ПРАВИЛА", "СЕРВЕРЫ", "ID"}}
+		rows := [][]string{{i18n.T("ИМЯ", "NAME"), i18n.T("ПРАВИЛА", "RULES"), i18n.T("СЕРВЕРЫ", "SERVERS"), "ID"}}
 		for _, f := range all {
 			var rules, servers []string
 			for _, r := range f.Rules {
@@ -192,7 +197,7 @@ func firewallCmd() *cobra.Command {
 	}))
 	var createRules []string
 	create := &cobra.Command{
-		Use: "create <имя> --rule …", Short: "Создать firewall",
+		Use: i18n.T("create <имя> --rule …", "create <name> --rule …"), Short: i18n.T("Создать firewall", "Create a firewall"),
 		Example: `  exodus firewall create web --rule "tcp 22" --rule "tcp 80,443" --rule icmp`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -211,14 +216,14 @@ func firewallCmd() *cobra.Command {
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), f)
 			}
-			info("Firewall %s создан. Применить к серверу: exodus firewall attach %s <сервер>", f.Name, f.Name)
+			info(i18n.T("Firewall %s создан. Применить к серверу: exodus firewall attach %s <сервер>", "Firewall %s created. Apply it to a server: exodus firewall attach %s <server>"), f.Name, f.Name)
 			return nil
 		},
 	}
-	create.Flags().StringArrayVar(&createRules, "rule", nil, "правило, можно несколько")
+	create.Flags().StringArrayVar(&createRules, "rule", nil, i18n.T("правило, можно несколько", "a rule, repeatable"))
 	var setRules []string
 	set := &cobra.Command{
-		Use: "rules <firewall> --rule …", Short: "Заменить правила firewall",
+		Use: "rules <firewall> --rule …", Short: i18n.T("Заменить правила firewall", "Replace a firewall's rules"),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -240,15 +245,15 @@ func firewallCmd() *cobra.Command {
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), out)
 			}
-			info("Правила %s обновлены: %d.", f.Name, len(out.Rules))
+			info(i18n.T("Правила %s обновлены: %d.", "Rules of %s updated: %d."), f.Name, len(out.Rules))
 			return nil
 		},
 	}
-	set.Flags().StringArrayVar(&setRules, "rule", nil, "правило, можно несколько; без правил firewall не пропустит ничего")
+	set.Flags().StringArrayVar(&setRules, "rule", nil, i18n.T("правило, можно несколько; без правил firewall не пропустит ничего", "a rule, repeatable; with no rules the firewall lets nothing through"))
 	attach := func(add bool) *cobra.Command {
-		use, short := "attach <firewall> <сервер>", "Применить firewall к серверу"
+		use, short := i18n.T("attach <firewall> <сервер>", "attach <firewall> <server>"), i18n.T("Применить firewall к серверу", "Apply a firewall to a server")
 		if !add {
-			use, short = "detach <firewall> <сервер>", "Снять firewall с сервера"
+			use, short = i18n.T("detach <firewall> <сервер>", "detach <firewall> <server>"), i18n.T("Снять firewall с сервера", "Remove a firewall from a server")
 		}
 		return &cobra.Command{
 			Use: use, Short: short, Args: cobra.ExactArgs(2),
@@ -278,13 +283,13 @@ func firewallCmd() *cobra.Command {
 				if err := s.API.SetServerFirewalls(ctx, srv.ID, ids); err != nil {
 					return core.Explain(err)
 				}
-				info("Firewall на %s: %d шт.", srv.Name, len(ids))
+				info(i18n.T("Firewall на %s: %d шт.", "Firewalls on %s: %d."), srv.Name, len(ids))
 				return nil
 			},
 		}
 	}
 	c.AddCommand(create, set, attach(true), attach(false), &cobra.Command{
-		Use: "rm <firewall>", Aliases: []string{"delete", "remove"}, Short: "Удалить firewall",
+		Use: "rm <firewall>", Aliases: []string{"delete", "remove"}, Short: i18n.T("Удалить firewall", "Delete a firewall"),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -298,7 +303,7 @@ func firewallCmd() *cobra.Command {
 			if err := s.API.DeleteFirewall(cmd.Context(), f.ID); err != nil {
 				return core.Explain(err)
 			}
-			info("Firewall %s удалён.", f.Name)
+			info(i18n.T("Firewall %s удалён.", "Firewall %s deleted."), f.Name)
 			return nil
 		},
 	})
@@ -310,10 +315,10 @@ func firewallCmd() *cobra.Command {
 func vpcCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use: "vpc", Aliases: []string{"vpcs", "network"},
-		Short: "Частные сети VPC между серверами",
-		Long:  "VPC — частная сеть между серверами одного региона: у каждого сервера появляется второй интерфейс с адресом из сети.",
+		Short: i18n.T("Частные сети VPC между серверами", "Private VPC networks between servers"),
+		Long:  i18n.T("VPC — частная сеть между серверами одного региона: у каждого сервера появляется второй интерфейс с адресом из сети.", "A VPC is a private network between servers of one region: each server gets a second interface with an address from the network."),
 	}
-	c.AddCommand(lsCmd("Список сетей", func(cmd *cobra.Command, s *core.Session) error {
+	c.AddCommand(lsCmd(i18n.T("Список сетей", "List networks"), func(cmd *cobra.Command, s *core.Session) error {
 		all, err := s.API.VPCs(cmd.Context())
 		if err != nil {
 			return core.Explain(err)
@@ -321,7 +326,7 @@ func vpcCmd() *cobra.Command {
 		if jsonOut() {
 			return printJSON(cmd.OutOrStdout(), all)
 		}
-		rows := [][]string{{"ИМЯ", "СЕТЬ", "РЕГИОН", "СТАТУС", "СЕРВЕРЫ", "ID"}}
+		rows := [][]string{{i18n.T("ИМЯ", "NAME"), i18n.T("СЕТЬ", "NETWORK"), i18n.T("РЕГИОН", "REGION"), i18n.T("СТАТУС", "STATUS"), i18n.T("СЕРВЕРЫ", "SERVERS"), "ID"}}
 		for _, v := range all {
 			var members []string
 			for _, m := range v.Servers {
@@ -334,7 +339,7 @@ func vpcCmd() *cobra.Command {
 	}))
 	var region, cidr string
 	create := &cobra.Command{
-		Use: "create <имя>", Short: "Создать сеть", Args: cobra.ExactArgs(1),
+		Use: i18n.T("create <имя>", "create <name>"), Short: i18n.T("Создать сеть", "Create a network"), Args: cobra.ExactArgs(1),
 		Example: "  exodus vpc create backend --region ams --cidr 10.20.0.0/24",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -362,23 +367,23 @@ func vpcCmd() *cobra.Command {
 			if err != nil {
 				return core.Explain(err)
 			}
-			info("Создаю сеть %s…", v.Name)
+			info(i18n.T("Создаю сеть %s…", "Creating network %s…"), v.Name)
 			if v, err = s.API.WaitVPC(ctx, v.ID, false); err != nil {
 				return err
 			}
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), v)
 			}
-			info("Сеть %s (%s) готова. Подключить сервер: exodus vpc attach %s <сервер>", v.Name, v.CIDR, v.Name)
+			info(i18n.T("Сеть %s (%s) готова. Подключить сервер: exodus vpc attach %s <сервер>", "Network %s (%s) is ready. Attach a server: exodus vpc attach %s <server>"), v.Name, v.CIDR, v.Name)
 			return nil
 		},
 	}
-	create.Flags().StringVar(&region, "region", "", "регион; по умолчанию первый доступный")
-	create.Flags().StringVar(&cidr, "cidr", "", "адреса сети, например 10.20.0.0/24; по умолчанию выбираются сами")
+	create.Flags().StringVar(&region, "region", "", i18n.T("регион; по умолчанию первый доступный", "region; the first available one by default"))
+	create.Flags().StringVar(&cidr, "cidr", "", i18n.T("адреса сети, например 10.20.0.0/24; по умолчанию выбираются сами", "the network's addresses, for example 10.20.0.0/24; chosen automatically by default"))
 	c.AddCommand(create,
 		&cobra.Command{
-			Use: "attach <сеть> <сервер>", Short: "Подключить сервер к сети", Args: cobra.ExactArgs(2),
-			Long: "Подключение меняет сетевые настройки cloud-init: на работающем сервере адрес появится после перезагрузки.",
+			Use: i18n.T("attach <сеть> <сервер>", "attach <network> <server>"), Short: i18n.T("Подключить сервер к сети", "Attach a server to a network"), Args: cobra.ExactArgs(2),
+			Long: i18n.T("Подключение меняет сетевые настройки cloud-init: на работающем сервере адрес появится после перезагрузки.", "Attaching changes the cloud-init network settings: on a running server the address appears after a reboot."),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				s, err := session(cmd)
 				if err != nil {
@@ -400,12 +405,12 @@ func vpcCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				info("%s подключён к %s, адрес %s", out.Name, v.Name, deref(out.VPCIP))
+				info(i18n.T("%s подключён к %s, адрес %s", "%s attached to %s, address %s"), out.Name, v.Name, deref(out.VPCIP))
 				return nil
 			},
 		},
 		&cobra.Command{
-			Use: "detach <сервер>", Short: "Отключить сервер от сети", Args: cobra.ExactArgs(1),
+			Use: i18n.T("detach <сервер>", "detach <server>"), Short: i18n.T("Отключить сервер от сети", "Detach a server from its network"), Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				s, err := session(cmd)
 				if err != nil {
@@ -419,12 +424,12 @@ func vpcCmd() *cobra.Command {
 				if err := s.API.SetServerVPC(ctx, srv.ID, nil); err != nil {
 					return core.Explain(err)
 				}
-				info("%s отключён от сети.", srv.Name)
+				info(i18n.T("%s отключён от сети.", "%s detached from the network."), srv.Name)
 				return nil
 			},
 		},
 		&cobra.Command{
-			Use: "rm <сеть>", Aliases: []string{"delete", "remove"}, Short: "Удалить сеть (сначала отключите серверы)",
+			Use: i18n.T("rm <сеть>", "rm <network>"), Aliases: []string{"delete", "remove"}, Short: i18n.T("Удалить сеть (сначала отключите серверы)", "Delete a network (detach its servers first)"),
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				s, err := session(cmd)
@@ -442,7 +447,7 @@ func vpcCmd() *cobra.Command {
 				if _, err := s.API.WaitVPC(ctx, v.ID, true); err != nil {
 					return err
 				}
-				info("Сеть %s удалена.", v.Name)
+				info(i18n.T("Сеть %s удалена.", "Network %s deleted."), v.Name)
 				return nil
 			},
 		})
@@ -470,7 +475,7 @@ func waitSnapshot(cmd *cobra.Command, s *core.Session, id string) (*api.Snapshot
 		case "ready":
 			return snap, nil
 		case "error":
-			return snap, fmt.Errorf("снапшот %s: %s", snap.Name, deref(snap.LastError))
+			return snap, fmt.Errorf(i18n.T("снапшот %s: %s", "snapshot %s: %s"), snap.Name, deref(snap.LastError))
 		}
 		select {
 		case <-cmd.Context().Done():
@@ -481,8 +486,8 @@ func waitSnapshot(cmd *cobra.Command, s *core.Session, id string) (*api.Snapshot
 }
 
 func snapshotCmd() *cobra.Command {
-	c := &cobra.Command{Use: "snapshot", Aliases: []string{"snapshots", "snap"}, Short: "Снапшоты дисков серверов"}
-	c.AddCommand(lsCmd("Список снапшотов", func(cmd *cobra.Command, s *core.Session) error {
+	c := &cobra.Command{Use: "snapshot", Aliases: []string{"snapshots", "snap"}, Short: i18n.T("Снапшоты дисков серверов", "Snapshots of server disks")}
+	c.AddCommand(lsCmd(i18n.T("Список снапшотов", "List snapshots"), func(cmd *cobra.Command, s *core.Session) error {
 		all, err := s.API.Snapshots(cmd.Context())
 		if err != nil {
 			return core.Explain(err)
@@ -490,7 +495,7 @@ func snapshotCmd() *cobra.Command {
 		if jsonOut() {
 			return printJSON(cmd.OutOrStdout(), all)
 		}
-		rows := [][]string{{"ИМЯ", "СЕРВЕР", "СТАТУС", "СОЗДАН", "ID"}}
+		rows := [][]string{{i18n.T("ИМЯ", "NAME"), i18n.T("СЕРВЕР", "SERVER"), i18n.T("СТАТУС", "STATUS"), i18n.T("СОЗДАН", "CREATED"), "ID"}}
 		for _, sn := range all {
 			rows = append(rows, []string{sn.Name, sn.ServerName, sn.Status, sn.CreatedAt.Local().Format("02.01.2006 15:04"), sn.ID})
 		}
@@ -499,7 +504,7 @@ func snapshotCmd() *cobra.Command {
 	}))
 	var name string
 	create := &cobra.Command{
-		Use: "create <сервер>", Short: "Снять снапшот диска сервера", Args: cobra.ExactArgs(1),
+		Use: i18n.T("create <сервер>", "create <server>"), Short: i18n.T("Снять снапшот диска сервера", "Take a snapshot of a server's disk"), Args: cobra.ExactArgs(1),
 		Example: "  exodus snapshot create web --name before-deploy",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -517,21 +522,21 @@ func snapshotCmd() *cobra.Command {
 			if err != nil {
 				return core.Explain(err)
 			}
-			info("Снимаю снапшот %s…", sn.Name)
+			info(i18n.T("Снимаю снапшот %s…", "Taking snapshot %s…"), sn.Name)
 			if sn, err = waitSnapshot(cmd, s, sn.ID); err != nil {
 				return err
 			}
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), sn)
 			}
-			info("Снапшот %s готов. Откатить: exodus snapshot rollback %s", sn.Name, sn.Name)
+			info(i18n.T("Снапшот %s готов. Откатить: exodus snapshot rollback %s", "Snapshot %s is ready. Roll back: exodus snapshot rollback %s"), sn.Name, sn.Name)
 			return nil
 		},
 	}
-	create.Flags().StringVar(&name, "name", "", "название; по умолчанию сервер-дата")
+	create.Flags().StringVar(&name, "name", "", i18n.T("название; по умолчанию сервер-дата", "name; server-date by default"))
 	c.AddCommand(create,
 		&cobra.Command{
-			Use: "rollback <снапшот>", Short: "Вернуть диск сервера к снапшоту (текущие данные пропадут)",
+			Use: i18n.T("rollback <снапшот>", "rollback <snapshot>"), Short: i18n.T("Вернуть диск сервера к снапшоту (текущие данные пропадут)", "Return a server's disk to a snapshot (current data is lost)"),
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				s, err := session(cmd)
@@ -543,22 +548,22 @@ func snapshotCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if err := confirm(fmt.Sprintf("Откатить диск %s к снапшоту %s? Всё, что изменилось после него, пропадёт.", sn.ServerName, sn.Name)); err != nil {
+				if err := confirm(fmt.Sprintf(i18n.T("Откатить диск %s к снапшоту %s? Всё, что изменилось после него, пропадёт.", "Roll the disk of %s back to snapshot %s? Everything changed since then will be lost."), sn.ServerName, sn.Name)); err != nil {
 					return err
 				}
 				if err := s.API.RollbackSnapshot(ctx, sn.ID); err != nil {
 					return core.Explain(err)
 				}
-				info("Откатываю %s…", sn.ServerName)
+				info(i18n.T("Откатываю %s…", "Rolling back %s…"), sn.ServerName)
 				if _, err := s.API.WaitServer(ctx, sn.ServerID, ""); err != nil {
 					return err
 				}
-				info("%s откачен к %s.", sn.ServerName, sn.Name)
+				info(i18n.T("%s откачен к %s.", "%s rolled back to %s."), sn.ServerName, sn.Name)
 				return nil
 			},
 		},
 		&cobra.Command{
-			Use: "rm <снапшот>", Aliases: []string{"delete", "remove"}, Short: "Удалить снапшот",
+			Use: i18n.T("rm <снапшот>", "rm <snapshot>"), Aliases: []string{"delete", "remove"}, Short: i18n.T("Удалить снапшот", "Delete a snapshot"),
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				s, err := session(cmd)
@@ -572,7 +577,7 @@ func snapshotCmd() *cobra.Command {
 				if err := s.API.DeleteSnapshot(cmd.Context(), sn.ID); err != nil {
 					return core.Explain(err)
 				}
-				info("Снапшот %s удаляется.", sn.Name)
+				info(i18n.T("Снапшот %s удаляется.", "Snapshot %s is being deleted."), sn.Name)
 				return nil
 			},
 		})
@@ -582,8 +587,8 @@ func snapshotCmd() *cobra.Command {
 // ── Volumes ─────────────────────────────────────────────────────────────────
 
 func volumeCmd() *cobra.Command {
-	c := &cobra.Command{Use: "volume", Aliases: []string{"volumes", "vol"}, Short: "Дополнительные диски"}
-	c.AddCommand(lsCmd("Список дисков", func(cmd *cobra.Command, s *core.Session) error {
+	c := &cobra.Command{Use: "volume", Aliases: []string{"volumes", "vol"}, Short: i18n.T("Дополнительные диски", "Extra disks")}
+	c.AddCommand(lsCmd(i18n.T("Список дисков", "List disks"), func(cmd *cobra.Command, s *core.Session) error {
 		all, err := s.API.Volumes(cmd.Context())
 		if err != nil {
 			return core.Explain(err)
@@ -591,9 +596,9 @@ func volumeCmd() *cobra.Command {
 		if jsonOut() {
 			return printJSON(cmd.OutOrStdout(), all)
 		}
-		rows := [][]string{{"ИМЯ", "РАЗМЕР", "РЕГИОН", "СЕРВЕР", "СТАТУС", "ID"}}
+		rows := [][]string{{i18n.T("ИМЯ", "NAME"), i18n.T("РАЗМЕР", "SIZE"), i18n.T("РЕГИОН", "REGION"), i18n.T("СЕРВЕР", "SERVER"), i18n.T("СТАТУС", "STATUS"), "ID"}}
 		for _, v := range all {
-			rows = append(rows, []string{v.Name, fmt.Sprintf("%d ГБ", v.SizeGB), v.RegionID, orDash(deref(v.ServerName)), v.Status, v.ID})
+			rows = append(rows, []string{v.Name, fmt.Sprintf(i18n.T("%d ГБ", "%d GB"), v.SizeGB), v.RegionID, orDash(deref(v.ServerName)), v.Status, v.ID})
 		}
 		table(cmd.OutOrStdout(), rows)
 		return nil
@@ -601,7 +606,7 @@ func volumeCmd() *cobra.Command {
 	var size int64
 	var server, region string
 	create := &cobra.Command{
-		Use: "create <имя> --size ГБ", Short: "Создать диск (и сразу подключить с --server)", Args: cobra.ExactArgs(1),
+		Use: i18n.T("create <имя> --size ГБ", "create <name> --size GB"), Short: i18n.T("Создать диск (и сразу подключить с --server)", "Create a disk (and attach it at once with --server)"), Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
 			if err != nil {
@@ -624,16 +629,16 @@ func volumeCmd() *cobra.Command {
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), v)
 			}
-			info("Диск %s (%d ГБ) создаётся.", v.Name, v.SizeGB)
+			info(i18n.T("Диск %s (%d ГБ) создаётся.", "Disk %s (%d GB) is being created."), v.Name, v.SizeGB)
 			return nil
 		},
 	}
-	create.Flags().Int64Var(&size, "size", 10, "размер, ГБ")
-	create.Flags().StringVar(&server, "server", "", "сразу подключить к серверу")
-	create.Flags().StringVar(&region, "region", "", "регион, если не указан сервер")
+	create.Flags().Int64Var(&size, "size", 10, i18n.T("размер, ГБ", "size, GB"))
+	create.Flags().StringVar(&server, "server", "", i18n.T("сразу подключить к серверу", "attach to a server at once"))
+	create.Flags().StringVar(&region, "region", "", i18n.T("регион, если не указан сервер", "region, if no server is given"))
 	var newSize int64
 	resize := &cobra.Command{
-		Use: "resize <диск> --size ГБ", Short: "Увеличить диск", Args: cobra.ExactArgs(1),
+		Use: i18n.T("resize <диск> --size ГБ", "resize <disk> --size GB"), Short: i18n.T("Увеличить диск", "Grow a disk"), Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
 			if err != nil {
@@ -646,15 +651,15 @@ func volumeCmd() *cobra.Command {
 			if err := s.API.ResizeVolume(cmd.Context(), v.ID, newSize); err != nil {
 				return core.Explain(err)
 			}
-			info("Диск %s: %d ГБ.", v.Name, newSize)
+			info(i18n.T("Диск %s: %d ГБ.", "Disk %s: %d GB."), v.Name, newSize)
 			return nil
 		},
 	}
-	resize.Flags().Int64Var(&newSize, "size", 0, "новый размер, ГБ")
+	resize.Flags().Int64Var(&newSize, "size", 0, i18n.T("новый размер, ГБ", "new size, GB"))
 	_ = resize.MarkFlagRequired("size")
 	c.AddCommand(create, resize,
 		&cobra.Command{
-			Use: "attach <диск> <сервер>", Short: "Подключить диск к серверу", Args: cobra.ExactArgs(2),
+			Use: i18n.T("attach <диск> <сервер>", "attach <disk> <server>"), Short: i18n.T("Подключить диск к серверу", "Attach a disk to a server"), Args: cobra.ExactArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				s, err := session(cmd)
 				if err != nil {
@@ -671,12 +676,12 @@ func volumeCmd() *cobra.Command {
 				if err := s.API.AttachVolume(cmd.Context(), v.ID, srv.ID); err != nil {
 					return core.Explain(err)
 				}
-				info("Диск %s подключается к %s.", v.Name, srv.Name)
+				info(i18n.T("Диск %s подключается к %s.", "Disk %s is being attached to %s."), v.Name, srv.Name)
 				return nil
 			},
 		},
 		&cobra.Command{
-			Use: "detach <диск>", Short: "Отключить диск от сервера", Args: cobra.ExactArgs(1),
+			Use: i18n.T("detach <диск>", "detach <disk>"), Short: i18n.T("Отключить диск от сервера", "Detach a disk from its server"), Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				s, err := session(cmd)
 				if err != nil {
@@ -689,12 +694,12 @@ func volumeCmd() *cobra.Command {
 				if err := s.API.DetachVolume(cmd.Context(), v.ID); err != nil {
 					return core.Explain(err)
 				}
-				info("Диск %s отключается.", v.Name)
+				info(i18n.T("Диск %s отключается.", "Disk %s is being detached."), v.Name)
 				return nil
 			},
 		},
 		&cobra.Command{
-			Use: "rm <диск>", Aliases: []string{"delete", "remove"}, Short: "Удалить диск со всеми данными", Args: cobra.ExactArgs(1),
+			Use: i18n.T("rm <диск>", "rm <disk>"), Aliases: []string{"delete", "remove"}, Short: i18n.T("Удалить диск со всеми данными", "Delete a disk with all its data"), Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				s, err := session(cmd)
 				if err != nil {
@@ -704,13 +709,13 @@ func volumeCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if err := confirm(fmt.Sprintf("Удалить диск %s (%d ГБ) со всеми данными?", v.Name, v.SizeGB)); err != nil {
+				if err := confirm(fmt.Sprintf(i18n.T("Удалить диск %s (%d ГБ) со всеми данными?", "Delete disk %s (%d GB) with all its data?"), v.Name, v.SizeGB)); err != nil {
 					return err
 				}
 				if err := s.API.DeleteVolume(cmd.Context(), v.ID); err != nil {
 					return core.Explain(err)
 				}
-				info("Диск %s удаляется.", v.Name)
+				info(i18n.T("Диск %s удаляется.", "Disk %s is being deleted."), v.Name)
 				return nil
 			},
 		})

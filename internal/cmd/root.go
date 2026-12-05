@@ -19,6 +19,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/exodushost/exodus/internal/core"
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 type globals struct {
@@ -49,38 +50,46 @@ func Execute() int {
 	case errors.Is(err, context.Canceled):
 		return 130
 	}
-	fmt.Fprintln(os.Stderr, "Ошибка:", err)
+	fmt.Fprintln(os.Stderr, i18n.T("Ошибка:", "Error:"), err)
 	return 1
 }
 
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "exodus",
-		Short: "Серверы exodus.host из терминала и для AI-агентов",
-		Long: `exodus управляет серверами exodus.host: создаёт, подключается по SSH,
-копирует файлы, меняет размер. Команда «exodus mcp» превращает его в MCP-сервер
+		Short: i18n.T("Серверы exodus.host из терминала и для AI-агентов", "exodus.host servers from the terminal and for AI agents"),
+		Long: i18n.T(`exodus управляет серверами exodus.host: создаёт, подключается по SSH,
+копирует файлы, меняет тариф. Команда «exodus mcp» превращает его в MCP-сервер
 для Claude Code, Codex, Cursor и Claude Desktop.
 
 Начало работы:
   exodus login                         вход через браузер
-  exodus server create web --size 2/4/40
+  exodus server create web --plan lc-3
   exodus ssh web
-  exodus agents install                подключить AI-агентов`,
+  exodus agents install                подключить AI-агентов`, `exodus manages exodus.host servers: creates them, connects over SSH,
+copies files, changes plans. The "exodus mcp" command turns it into an MCP
+server for Claude Code, Codex, Cursor and Claude Desktop.
+
+Getting started:
+  exodus login                         log in through the browser
+  exodus server create web --plan lc-3
+  exodus ssh web
+  exodus agents install                connect AI agents`),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       core.Version,
 	}
 	root.SetVersionTemplate("exodus {{.Version}}\n")
 	pf := root.PersistentFlags()
-	pf.StringVar(&g.context, "context", "", "какой сохранённый вход использовать (exodus context ls)")
-	pf.StringVarP(&g.output, "output", "o", "table", "формат вывода: table или json")
-	pf.BoolVarP(&g.yes, "yes", "y", false, "не спрашивать подтверждений")
+	pf.StringVar(&g.context, "context", "", i18n.T("какой сохранённый вход использовать (exodus context ls)", "which saved login to use (exodus context ls)"))
+	pf.StringVarP(&g.output, "output", "o", "table", i18n.T("формат вывода: table или json", "output format: table or json"))
+	pf.BoolVarP(&g.yes, "yes", "y", false, i18n.T("не спрашивать подтверждений", "do not ask for confirmation"))
 
 	root.AddGroup(
-		&cobra.Group{ID: "start", Title: "Вход:"},
-		&cobra.Group{ID: "servers", Title: "Серверы и подключение:"},
-		&cobra.Group{ID: "resources", Title: "Ресурсы проекта:"},
-		&cobra.Group{ID: "agents", Title: "AI-агенты:"},
+		&cobra.Group{ID: "start", Title: i18n.T("Вход:", "Login:")},
+		&cobra.Group{ID: "servers", Title: i18n.T("Серверы и подключение:", "Servers and connecting:")},
+		&cobra.Group{ID: "resources", Title: i18n.T("Ресурсы проекта:", "Project resources:")},
+		&cobra.Group{ID: "agents", Title: i18n.T("AI-агенты:", "AI agents:")},
 	)
 	add := func(group string, cmds ...*cobra.Command) {
 		for _, c := range cmds {
@@ -99,7 +108,7 @@ func newRoot() *cobra.Command {
 func versionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Версия",
+		Short: i18n.T("Версия", "Version"),
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
 			fmt.Fprintln(cmd.OutOrStdout(), "exodus", core.Version)
@@ -147,7 +156,7 @@ func confirm(question string) error {
 		return nil
 	}
 	if !isTerminal() {
-		return fmt.Errorf("%s — подтвердите флагом --yes", question)
+		return fmt.Errorf(i18n.T("%s — подтвердите флагом --yes", "%s (confirm with --yes)"), question)
 	}
 	fmt.Fprintf(os.Stderr, "%s [y/N] ", question)
 	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
@@ -155,7 +164,7 @@ func confirm(question string) error {
 	case "y", "yes", "д", "да":
 		return nil
 	}
-	return errors.New("отменено")
+	return errors.New(i18n.T("отменено", "cancelled"))
 }
 
 func openBrowser(url string) error {
@@ -188,5 +197,9 @@ func orDash(s string) string {
 }
 
 func rub(v float64) string {
-	return strings.Replace(fmt.Sprintf("%.2f ₽", v), ".", ",", 1)
+	s := fmt.Sprintf("%.2f ₽", v)
+	if i18n.En() {
+		return s
+	}
+	return strings.Replace(s, ".", ",", 1)
 }

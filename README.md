@@ -64,6 +64,10 @@ Logins and the CLI's SSH key live in `~/.config/exodus`. Environment variables:
 
 API docs: [exodus.host/api/v1/docs](https://exodus.host/api/v1/docs). Terraform: [exodushost/terraform-provider-exodus](https://github.com/exodushost/terraform-provider-exodus).
 
+## Language
+
+The CLI speaks English and Russian. It follows the system locale (`LANG`, or the display language on Windows); set `EXODUS_LANG=en` or `EXODUS_LANG=ru` to choose. The MCP tools always answer in English.
+
 ## License
 
 [MPL-2.0](LICENSE)

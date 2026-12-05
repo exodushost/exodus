@@ -10,13 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
+
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // knownHostsMu serialises appends to known_hosts within this process.
@@ -42,8 +43,7 @@ func hostKeyCallback(dir string, t Target) ssh.HostKeyCallback {
 			case err == nil:
 				return nil
 			case errors.As(err, &keyErr) && len(keyErr.Want) > 0:
-				return fmt.Errorf("ключ хоста сервера %s изменился: возможна подмена. "+
-					"Если сервер переустанавливали, удалите строки %s из %s", t.Name, alias, path)
+				return &hostKeyError{t.Name, alias, path}
 			case !errors.As(err, &keyErr):
 				return err
 			}
@@ -113,19 +113,20 @@ func Dial(ctx context.Context, dir string, t Target, key *Key) (*ssh.Client, err
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, &TransientError{fmt.Errorf("нет связи с %s (%s): %w", t.Name, addr, err)}
+		return nil, &TransientError{fmt.Errorf(i18n.T("нет связи с %s (%s): %w", "cannot reach %s (%s): %w"), t.Name, addr, err)}
 	}
 	c, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
 	if err != nil {
 		conn.Close()
 		if isAuthError(err) {
-			return nil, fmt.Errorf("сервер %s не принял SSH-ключ CLI: %w (добавьте ключ: exodus server authorize %s)", t.Name, ErrAuth, t.Name)
+			return nil, fmt.Errorf(i18n.T("сервер %s не принял SSH-ключ CLI: %w (добавьте ключ: exodus server authorize %s)", "server %s rejected the CLI's SSH key: %w (add the key: exodus server authorize %s)"), t.Name, ErrAuth, t.Name)
 		}
-		if strings.Contains(err.Error(), "ключ хоста") {
+		var changed *hostKeyError
+		if errors.As(err, &changed) {
 			return nil, err
 		}
 		// EOF or reset during the handshake: sshd is still starting.
-		return nil, &TransientError{fmt.Errorf("SSH к %s: %w", t.Name, err)}
+		return nil, &TransientError{fmt.Errorf(i18n.T("SSH к %s: %w", "SSH to %s: %w"), t.Name, err)}
 	}
 	return ssh.NewClient(c, chans, reqs), nil
 }
@@ -138,7 +139,16 @@ func (e *TransientError) Error() string { return e.Err.Error() }
 func (e *TransientError) Unwrap() error { return e.Err }
 
 // ErrAuth means no offered key was accepted.
-var ErrAuth = errors.New("ключ не подошёл")
+var ErrAuth = i18n.Error("ключ не подошёл", "no key was accepted")
+
+// hostKeyError: the server answered with a host key other than the saved one.
+type hostKeyError struct{ server, alias, path string }
+
+func (e *hostKeyError) Error() string {
+	return fmt.Sprintf(i18n.T("ключ хоста сервера %s изменился: возможна подмена. Если сервер переустанавливали, удалите строки %s из %s",
+		"the host key of server %s has changed: this may be an impersonation. If the server was reinstalled, remove the lines for %s from %s"),
+		e.server, e.alias, e.path)
+}
 
 func isAuthError(err error) bool {
 	return err != nil && bytes.Contains([]byte(err.Error()), []byte("unable to authenticate"))

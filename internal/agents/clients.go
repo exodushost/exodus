@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // ── Claude Code ─────────────────────────────────────────────────────────────
@@ -21,16 +23,16 @@ func claudeCode() *Agent {
 		MCP: func(e *Env, remove bool) (string, error) {
 			claude, err := e.LookPath("claude")
 			if err != nil {
-				return "", errors.New("не найдена команда claude; или поставьте плагин: /plugin marketplace add exodushost/exodus")
+				return "", errors.New(i18n.T("не найдена команда claude; или поставьте плагин: /plugin marketplace add exodushost/exodus", "the claude command was not found; or install the plugin: /plugin marketplace add exodushost/exodus"))
 			}
 			_ = e.Run(claude, "mcp", "remove", "--scope", "user", ServerName)
 			if remove {
-				return "убран из MCP (user scope)", nil
+				return i18n.T("убран из MCP (user scope)", "removed from MCP (user scope)"), nil
 			}
 			if err := e.Run(claude, "mcp", "add", "--scope", "user", ServerName, "--", e.Exe, "mcp"); err != nil {
 				return "", err
 			}
-			return "MCP-сервер добавлен: claude mcp add --scope user exodus", nil
+			return i18n.T("MCP-сервер добавлен: claude mcp add --scope user exodus", "MCP server added: claude mcp add --scope user exodus"), nil
 		},
 		HasMCP: func(e *Env) bool {
 			data, err := os.ReadFile(filepath.Join(e.Home, ".claude.json"))
@@ -72,9 +74,9 @@ func codex() *Agent {
 				return "", err
 			}
 			if remove {
-				return "убран из " + path, nil
+				return i18n.T("убран из ", "removed from ") + path, nil
 			}
-			return "MCP-сервер записан в " + path, nil
+			return i18n.T("MCP-сервер записан в ", "MCP server written to ") + path, nil
 		},
 		HasMCP: func(e *Env) bool {
 			data, err := os.ReadFile(filepath.Join(codexHome(e), "config.toml"))
@@ -163,9 +165,9 @@ func cursor() *Agent {
 				return "", err
 			}
 			if remove {
-				return "убран из " + path(e), nil
+				return i18n.T("убран из ", "removed from ") + path(e), nil
 			}
-			return "MCP-сервер записан в " + path(e), nil
+			return i18n.T("MCP-сервер записан в ", "MCP server written to ") + path(e), nil
 		},
 		HasMCP:    func(e *Env) bool { return jsonHas(path(e)) },
 		SkillsDir: func(e *Env) string { return filepath.Join(e.Home, ".agents", "skills") },
@@ -201,9 +203,9 @@ func claudeDesktop() *Agent {
 				return "", err
 			}
 			if remove {
-				return "убран из " + desktopConfig(e), nil
+				return i18n.T("убран из ", "removed from ") + desktopConfig(e), nil
 			}
-			return "MCP-сервер записан в " + desktopConfig(e) + " (перезапустите Claude Desktop)", nil
+			return i18n.T("MCP-сервер записан в ", "MCP server written to ") + desktopConfig(e) + i18n.T(" (перезапустите Claude Desktop)", " (restart Claude Desktop)"), nil
 		},
 		HasMCP:    func(e *Env) bool { return jsonHas(desktopConfig(e)) },
 		SkillsDir: func(*Env) string { return "" },

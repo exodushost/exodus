@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,17 +16,18 @@ import (
 
 	"github.com/exodushost/exodus/internal/api"
 	"github.com/exodushost/exodus/internal/core"
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 func serverCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "server",
 		Aliases: []string{"servers", "srv"},
-		Short:   "Серверы: создать, список, включить, изменить размер, удалить",
+		Short:   i18n.T("Серверы: создать, список, включить, изменить размер, удалить", "Servers: create, list, power, change plan, delete"),
 	}
 	c.AddCommand(serverLsCmd(), serverShowCmd(), serverCreateCmd(), serverRmCmd(),
-		powerCmd("start", "Включить сервер"), powerCmd("shutdown", "Выключить через ОС (мягко)"),
-		powerCmd("stop", "Выключить сразу, как кнопкой питания"), powerCmd("reboot", "Перезагрузить"),
+		powerCmd("start", i18n.T("Включить сервер", "Start the server")), powerCmd("shutdown", i18n.T("Выключить через ОС (мягко)", "Shut down through the OS (gracefully)")),
+		powerCmd("stop", i18n.T("Выключить сразу, как кнопкой питания", "Power off at once, like the power button")), powerCmd("reboot", i18n.T("Перезагрузить", "Reboot")),
 		serverResizeCmd(), serverPasswordCmd(), serverHistoryCmd(), serverAuthorizeCmd())
 	return c
 }
@@ -51,7 +53,7 @@ func serverLsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "ls",
 		Aliases: []string{"list"},
-		Short:   "Список серверов",
+		Short:   i18n.T("Список серверов", "List servers"),
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := session(cmd)
@@ -66,10 +68,10 @@ func serverLsCmd() *cobra.Command {
 				return printJSON(cmd.OutOrStdout(), all)
 			}
 			if len(all) == 0 {
-				info("Серверов нет. Создать: exodus server create web --plan lc-1 (тарифы: exodus catalog)")
+				info(i18n.T("Серверов нет. Создать: exodus server create web --plan lc-1 (тарифы: exodus catalog)", "No servers. Create one: exodus server create web --plan lc-1 (plans: exodus catalog)"))
 				return nil
 			}
-			rows := [][]string{{"ИМЯ", "СТАТУС", "ТАРИФ", "ОБРАЗ", "РЕГИОН", "SSH", "ID"}}
+			rows := [][]string{{i18n.T("ИМЯ", "NAME"), i18n.T("СТАТУС", "STATUS"), i18n.T("ТАРИФ", "PLAN"), i18n.T("ОБРАЗ", "IMAGE"), i18n.T("РЕГИОН", "REGION"), "SSH", "ID"}}
 			for i := range all {
 				srv := &all[i]
 				rows = append(rows, []string{srv.Name, srv.Status, sizeOf(srv), srv.ImageID, srv.RegionID, sshHint(srv), srv.ID})
@@ -81,34 +83,34 @@ func serverLsCmd() *cobra.Command {
 }
 
 func printServer(w io.Writer, srv *api.Server) {
-	fmt.Fprintf(w, "Имя:       %s\n", srv.Name)
+	fmt.Fprintf(w, i18n.T("Имя:       %s\n", "Name:      %s\n"), srv.Name)
 	fmt.Fprintf(w, "ID:        %s\n", srv.ID)
-	fmt.Fprintf(w, "Статус:    %s\n", srv.Status)
+	fmt.Fprintf(w, i18n.T("Статус:    %s\n", "Status:    %s\n"), srv.Status)
 	if srv.PlanName != nil {
-		fmt.Fprintf(w, "Тариф:     %s %s\n", core.TierName(deref(srv.PlanTier)), *srv.PlanName)
+		fmt.Fprintf(w, i18n.T("Тариф:     %s %s\n", "Plan:      %s %s\n"), core.TierName(deref(srv.PlanTier)), *srv.PlanName)
 	}
-	fmt.Fprintf(w, "Размер:    %s, %d ГБ RAM, %d ГБ диск\n", core.CPULabel(srv.VCPU, srv.Dedicated), ramGB(srv), srv.DiskGB)
+	fmt.Fprintf(w, i18n.T("Размер:    %s, %d ГБ RAM, %d ГБ диск\n", "Size:      %s, %d GB RAM, %d GB disk\n"), core.CPULabel(srv.VCPU, srv.Dedicated), ramGB(srv), srv.DiskGB)
 	if srv.NetMbps > 0 {
-		fmt.Fprintf(w, "Порт:      %s\n", core.PortSpeed(srv.NetMbps))
+		fmt.Fprintf(w, i18n.T("Порт:      %s\n", "Port:      %s\n"), core.PortSpeed(srv.NetMbps))
 	}
 	if srv.TrafficQuotaTB != nil {
-		fmt.Fprintf(w, "Трафик:    %s из %d ТБ за месяц (исходящий)\n", core.Traffic(srv.TrafficUsedBytes), *srv.TrafficQuotaTB)
+		fmt.Fprintf(w, i18n.T("Трафик:    %s из %d ТБ за месяц (исходящий)\n", "Traffic:   %s of %d TB this month (outbound)\n"), core.Traffic(srv.TrafficUsedBytes), *srv.TrafficQuotaTB)
 		if srv.Throttled {
-			fmt.Fprintln(w, "           квота исчерпана: порт 100 Мбит/с до 1-го числа")
+			fmt.Fprintln(w, i18n.T("           квота исчерпана: порт 100 Мбит/с до 1-го числа", "           quota used up: the port is 100 Mbit/s until the 1st"))
 		}
 	}
-	fmt.Fprintf(w, "Образ:     %s\n", srv.ImageName)
-	fmt.Fprintf(w, "Регион:    %s (%s)\n", srv.RegionName, srv.RegionID)
+	fmt.Fprintf(w, i18n.T("Образ:     %s\n", "Image:     %s\n"), srv.ImageName)
+	fmt.Fprintf(w, i18n.T("Регион:    %s (%s)\n", "Region:    %s (%s)\n"), srv.RegionName, srv.RegionID)
 	if host, port, ok := srv.SSHAddress(); ok {
-		fmt.Fprintf(w, "SSH:       ssh -p %d root@%s   (или: exodus ssh %s)\n", port, host, srv.Name)
+		fmt.Fprintf(w, i18n.T("SSH:       ssh -p %d root@%s   (или: exodus ssh %s)\n", "SSH:       ssh -p %d root@%s   (or: exodus ssh %s)\n"), port, host, srv.Name)
 		if !srv.SSHAvailable {
-			fmt.Fprintln(w, "           сейчас недоступен: агент ноды не отвечает")
+			fmt.Fprintln(w, i18n.T("           сейчас недоступен: агент ноды не отвечает", "           unavailable right now: the node agent is not responding"))
 		}
 	}
 	if ip := net.ParseIP(srv.PrivateIP); ip != nil && !ip.IsPrivate() {
-		fmt.Fprintf(w, "IP:        %s (публичный; ssh root@%s)\n", srv.PrivateIP, srv.PrivateIP)
+		fmt.Fprintf(w, i18n.T("IP:        %s (публичный; ssh root@%s)\n", "IP:        %s (public; ssh root@%s)\n"), srv.PrivateIP, srv.PrivateIP)
 	} else {
-		fmt.Fprintf(w, "Внутр. IP: %s\n", srv.PrivateIP)
+		fmt.Fprintf(w, i18n.T("Внутр. IP: %s\n", "Inner IP:  %s\n"), srv.PrivateIP)
 	}
 	if srv.VPCID != nil {
 		fmt.Fprintf(w, "VPC:       %s, %s\n", deref(srv.VPCName), deref(srv.VPCIP))
@@ -117,22 +119,22 @@ func printServer(w io.Writer, srv *api.Server) {
 		fmt.Fprintf(w, "Firewall:  %s\n", strings.Join(srv.FirewallIDs, ", "))
 	}
 	if srv.LastError != nil && *srv.LastError != "" {
-		fmt.Fprintf(w, "Ошибка:    %s\n", *srv.LastError)
+		fmt.Fprintf(w, i18n.T("Ошибка:    %s\n", "Error:     %s\n"), *srv.LastError)
 	}
 	if srv.NetworkBlocked {
-		fmt.Fprintln(w, "Сеть сервера отключена администратором.")
+		fmt.Fprintln(w, i18n.T("Сеть сервера отключена администратором.", "The server's network was turned off by an administrator."))
 	}
 	if srv.AdminSuspended {
-		fmt.Fprintln(w, "Сервер приостановлен администратором.")
+		fmt.Fprintln(w, i18n.T("Сервер приостановлен администратором.", "The server was suspended by an administrator."))
 	}
-	fmt.Fprintf(w, "Создан:    %s\n", srv.CreatedAt.Local().Format("02.01.2006 15:04"))
+	fmt.Fprintf(w, i18n.T("Создан:    %s\n", "Created:   %s\n"), srv.CreatedAt.Local().Format("02.01.2006 15:04"))
 }
 
 func serverShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:     "show <сервер>",
+		Use:     i18n.T("show <сервер>", "show <server>"),
 		Aliases: []string{"get", "info"},
-		Short:   "Подробности о сервере",
+		Short:   i18n.T("Подробности о сервере", "Server details"),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -156,13 +158,17 @@ func serverCreateCmd() *cobra.Command {
 	var o core.CreateOptions
 	var noWait bool
 	c := &cobra.Command{
-		Use:   "create <имя>",
-		Short: "Создать сервер и дождаться запуска",
-		Long: `Создаёт сервер и ждёт, пока он запустится (обычно меньше минуты).
+		Use:   i18n.T("create <имя>", "create <name>"),
+		Short: i18n.T("Создать сервер и дождаться запуска", "Create a server and wait for it to start"),
+		Long: i18n.T(`Создаёт сервер и ждёт, пока он запустится (обычно меньше минуты).
 SSH-ключ CLI добавляется сам, так что сразу работает «exodus ssh <имя>».
 Root-пароль показывается один раз.
 
-Тариф задаётся --plan (по умолчанию lc-1); тарифы и цены: exodus catalog.`,
+Тариф задаётся --plan (по умолчанию lc-1); тарифы и цены: exodus catalog.`, `Creates a server and waits until it starts (usually under a minute).
+The CLI's SSH key is added automatically, so "exodus ssh <name>" works right away.
+The root password is shown once.
+
+The plan is set with --plan (lc-1 by default); plans and prices: exodus catalog.`),
 		Example: `  exodus server create web --plan lc-3
   exodus server create db --plan tb-3 --image debian-13 --firewall db --vpc backend`,
 		Args: cobra.ExactArgs(1),
@@ -174,7 +180,7 @@ Root-пароль показывается один раз.
 			o.Name = args[0]
 			o.Wait = !noWait
 			if o.Wait {
-				info("Создаю %s (тариф %s)…", o.Name, o.Plan)
+				info(i18n.T("Создаю %s (тариф %s)…", "Creating %s (plan %s)…"), o.Name, o.Plan)
 			}
 			start := time.Now()
 			srv, password, err := s.CreateServer(cmd.Context(), o)
@@ -189,44 +195,44 @@ Root-пароль показывается один раз.
 				return err
 			}
 			if err != nil {
-				info("Сервер %s создан, но не запустился: %v", srv.Name, err)
+				info(i18n.T("Сервер %s создан, но не запустился: %v", "Server %s was created but did not start: %v"), srv.Name, err)
 				return err
 			}
 			w := cmd.OutOrStdout()
 			if o.Wait {
-				info("%s запущен, жду SSH (на новом сервере около минуты)…", srv.Name)
+				info(i18n.T("%s запущен, жду SSH (на новом сервере около минуты)…", "%s is running, waiting for SSH (about a minute on a new server)…"), srv.Name)
 				if core.WaitSSH(cmd.Context(), srv, 3*time.Minute) {
-					fmt.Fprintf(w, "%s готов за %d с. Подключиться: exodus ssh %s\n", srv.Name, int(time.Since(start).Seconds()), srv.Name)
+					fmt.Fprintf(w, i18n.T("%s готов за %d с. Подключиться: exodus ssh %s\n", "%s is ready in %d s. Connect: exodus ssh %s\n"), srv.Name, int(time.Since(start).Seconds()), srv.Name)
 				} else {
-					fmt.Fprintf(w, "%s запущен, но SSH пока не отвечает. Попробуйте через минуту: exodus ssh %s\n", srv.Name, srv.Name)
+					fmt.Fprintf(w, i18n.T("%s запущен, но SSH пока не отвечает. Попробуйте через минуту: exodus ssh %s\n", "%s is running, but SSH is not responding yet. Try in a minute: exodus ssh %s\n"), srv.Name, srv.Name)
 				}
 			} else {
-				fmt.Fprintf(w, "%s создаётся (статус: exodus server show %s)\n", srv.Name, srv.Name)
+				fmt.Fprintf(w, i18n.T("%s создаётся (статус: exodus server show %s)\n", "%s is being created (status: exodus server show %s)\n"), srv.Name, srv.Name)
 			}
 			if password != "" {
-				fmt.Fprintf(w, "Root-пароль (показан один раз): %s\n", password)
+				fmt.Fprintf(w, i18n.T("Root-пароль (показан один раз): %s\n", "Root password (shown once): %s\n"), password)
 			}
 			return nil
 		},
 	}
 	f := c.Flags()
-	f.StringVar(&o.Plan, "plan", core.DefaultPlan, "тариф, например lc-3, tb-2, tt-1 (exodus catalog)")
-	f.StringVar(&o.Image, "image", core.DefaultImage, "образ (exodus catalog)")
-	f.StringVar(&o.Region, "region", "", "регион; по умолчанию первый доступный")
-	f.StringSliceVar(&o.SSHKeys, "ssh-key", nil, "ещё SSH-ключи проекта (имя или id), можно несколько")
-	f.StringSliceVar(&o.Firewalls, "firewall", nil, "firewall (имя или id), можно несколько")
-	f.StringVar(&o.VPC, "vpc", "", "подключить к сети VPC (имя или id)")
-	f.BoolVar(&o.NoCLIKey, "no-cli-key", false, "не добавлять SSH-ключ CLI")
-	f.BoolVar(&noWait, "no-wait", false, "не ждать запуска")
+	f.StringVar(&o.Plan, "plan", core.DefaultPlan, i18n.T("тариф, например lc-3, tb-2, tt-1 (exodus catalog)", "plan, for example lc-3, tb-2, tt-1 (exodus catalog)"))
+	f.StringVar(&o.Image, "image", core.DefaultImage, i18n.T("образ (exodus catalog)", "image (exodus catalog)"))
+	f.StringVar(&o.Region, "region", "", i18n.T("регион; по умолчанию первый доступный", "region; the first available one by default"))
+	f.StringSliceVar(&o.SSHKeys, "ssh-key", nil, i18n.T("ещё SSH-ключи проекта (имя или id), можно несколько", "more of the project's SSH keys (name or id), repeatable"))
+	f.StringSliceVar(&o.Firewalls, "firewall", nil, i18n.T("firewall (имя или id), можно несколько", "firewall (name or id), repeatable"))
+	f.StringVar(&o.VPC, "vpc", "", i18n.T("подключить к сети VPC (имя или id)", "attach to a VPC network (name or id)"))
+	f.BoolVar(&o.NoCLIKey, "no-cli-key", false, i18n.T("не добавлять SSH-ключ CLI", "do not add the CLI's SSH key"))
+	f.BoolVar(&noWait, "no-wait", false, i18n.T("не ждать запуска", "do not wait for the start"))
 	return c
 }
 
 func serverRmCmd() *cobra.Command {
 	var noWait bool
 	c := &cobra.Command{
-		Use:     "rm <сервер>",
+		Use:     i18n.T("rm <сервер>", "rm <server>"),
 		Aliases: []string{"delete", "remove"},
-		Short:   "Удалить сервер вместе с диском и снапшотами",
+		Short:   i18n.T("Удалить сервер вместе с диском и снапшотами", "Delete a server with its disk and snapshots"),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -238,30 +244,30 @@ func serverRmCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirm(fmt.Sprintf("Удалить сервер %s (%s) со всеми данными?", srv.Name, srv.ID)); err != nil {
+			if err := confirm(fmt.Sprintf(i18n.T("Удалить сервер %s (%s) со всеми данными?", "Delete server %s (%s) with all its data?"), srv.Name, srv.ID)); err != nil {
 				return err
 			}
 			if err := s.API.DeleteServer(ctx, srv.ID); err != nil {
 				return core.Explain(err)
 			}
 			if !noWait {
-				info("Удаляю %s…", srv.Name)
+				info(i18n.T("Удаляю %s…", "Deleting %s…"), srv.Name)
 				if err := s.API.WaitServerGone(ctx, srv.ID); err != nil {
 					return err
 				}
 			}
-			info("Сервер %s удалён.", srv.Name)
+			info(i18n.T("Сервер %s удалён.", "Server %s deleted."), srv.Name)
 			return nil
 		},
 	}
-	c.Flags().BoolVar(&noWait, "no-wait", false, "не ждать окончания удаления")
+	c.Flags().BoolVar(&noWait, "no-wait", false, i18n.T("не ждать окончания удаления", "do not wait for the deletion to finish"))
 	return c
 }
 
 func powerCmd(action, short string) *cobra.Command {
 	var noWait bool
 	c := &cobra.Command{
-		Use:   action + " <сервер>",
+		Use:   action + i18n.T(" <сервер>", " <server>"),
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -275,7 +281,7 @@ func powerCmd(action, short string) *cobra.Command {
 				return err
 			}
 			if action == "stop" {
-				if err := confirm(fmt.Sprintf("Выключить %s без завершения работы ОС? Несохранённые данные пропадут.", srv.Name)); err != nil {
+				if err := confirm(fmt.Sprintf(i18n.T("Выключить %s без завершения работы ОС? Несохранённые данные пропадут.", "Power off %s without shutting the OS down? Unsaved data will be lost."), srv.Name)); err != nil {
 					return err
 				}
 			}
@@ -290,18 +296,20 @@ func powerCmd(action, short string) *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().BoolVar(&noWait, "no-wait", false, "не ждать окончания")
+	c.Flags().BoolVar(&noWait, "no-wait", false, i18n.T("не ждать окончания", "do not wait for it to finish"))
 	return c
 }
 
 func serverResizeCmd() *cobra.Command {
 	var plan string
 	c := &cobra.Command{
-		Use:   "resize <сервер> --plan <тариф>",
-		Short: "Сменить тариф в пределах линейки (диск только растёт)",
-		Long: `Переводит сервер на другой тариф той же линейки (Low Cost, Turbo или Titan).
+		Use:   i18n.T("resize <сервер> --plan <тариф>", "resize <server> --plan <plan>"),
+		Short: i18n.T("Сменить тариф в пределах линейки (диск только растёт)", "Change the plan within its tier (the disk only grows)"),
+		Long: i18n.T(`Переводит сервер на другой тариф той же линейки (Low Cost, Turbo или Titan).
 Диск можно только увеличить. Если меняются CPU или RAM, запущенный сервер
-выключается через ОС, меняет тариф и включается снова (около минуты простоя).`,
+выключается через ОС, меняет тариф и включается снова (около минуты простоя).`, `Moves the server to another plan of the same tier (Low Cost, Turbo or Titan).
+The disk can only grow. If CPU or RAM change, a running server is shut down
+through the OS, changes its plan and starts again (about a minute of downtime).`),
 		Example: "  exodus server resize web --plan lc-4",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -323,7 +331,7 @@ func serverResizeCmd() *cobra.Command {
 				return err
 			}
 			if (p.VCPU != srv.VCPU || p.RAMGB != ramGB(srv) || p.Dedicated) && srv.Status == "running" {
-				if err := confirm(fmt.Sprintf("Для смены тарифа сервер %s может быть перезапущен. Продолжить?", srv.Name)); err != nil {
+				if err := confirm(fmt.Sprintf(i18n.T("Для смены тарифа сервер %s может быть перезапущен. Продолжить?", "Server %s may be restarted to change the plan. Continue?"), srv.Name)); err != nil {
 					return err
 				}
 			}
@@ -334,11 +342,11 @@ func serverResizeCmd() *cobra.Command {
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), out)
 			}
-			info("%s: тариф %s, статус %s", out.Name, sizeOf(out), out.Status)
+			info(i18n.T("%s: тариф %s, статус %s", "%s: plan %s, status %s"), out.Name, sizeOf(out), out.Status)
 			return nil
 		},
 	}
-	c.Flags().StringVar(&plan, "plan", "", "новый тариф той же линейки (exodus catalog)")
+	c.Flags().StringVar(&plan, "plan", "", i18n.T("новый тариф той же линейки (exodus catalog)", "the new plan of the same tier (exodus catalog)"))
 	_ = c.MarkFlagRequired("plan")
 	return c
 }
@@ -346,9 +354,9 @@ func serverResizeCmd() *cobra.Command {
 func serverPasswordCmd() *cobra.Command {
 	var stdin bool
 	c := &cobra.Command{
-		Use:   "password <сервер>",
-		Short: "Сменить root-пароль (сервер должен быть запущен)",
-		Long:  "Пароль спрашивается в терминале; с --stdin читается из stdin. В аргументах его не передать: он попал бы в историю shell.",
+		Use:   i18n.T("password <сервер>", "password <server>"),
+		Short: i18n.T("Сменить root-пароль (сервер должен быть запущен)", "Change the root password (the server must be running)"),
+		Long:  i18n.T("Пароль спрашивается в терминале; с --stdin читается из stdin. В аргументах его не передать: он попал бы в историю shell.", "The password is asked for in the terminal; with --stdin it is read from stdin. It cannot be passed as an argument: it would end up in the shell history."),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -365,38 +373,38 @@ func serverPasswordCmd() *cobra.Command {
 				line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 				password = strings.TrimRight(line, "\r\n")
 			} else {
-				fmt.Fprint(os.Stderr, "Новый пароль: ")
+				fmt.Fprint(os.Stderr, i18n.T("Новый пароль: ", "New password: "))
 				p1, err := term.ReadPassword(int(os.Stdin.Fd()))
 				fmt.Fprintln(os.Stderr)
 				if err != nil {
 					return err
 				}
-				fmt.Fprint(os.Stderr, "Ещё раз: ")
+				fmt.Fprint(os.Stderr, i18n.T("Ещё раз: ", "Again: "))
 				p2, err := term.ReadPassword(int(os.Stdin.Fd()))
 				fmt.Fprintln(os.Stderr)
 				if err != nil {
 					return err
 				}
 				if string(p1) != string(p2) {
-					return fmt.Errorf("пароли не совпали")
+					return errors.New(i18n.T("пароли не совпали", "the passwords do not match"))
 				}
 				password = string(p1)
 			}
 			if err := s.API.SetRootPassword(ctx, srv.ID, password); err != nil {
 				return core.Explain(err)
 			}
-			info("Пароль root на %s изменён.", srv.Name)
+			info(i18n.T("Пароль root на %s изменён.", "The root password on %s was changed."), srv.Name)
 			return nil
 		},
 	}
-	c.Flags().BoolVar(&stdin, "stdin", false, "прочитать пароль из stdin")
+	c.Flags().BoolVar(&stdin, "stdin", false, i18n.T("прочитать пароль из stdin", "read the password from stdin"))
 	return c
 }
 
 func serverHistoryCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "history <сервер>",
-		Short: "Журнал действий с сервером",
+		Use:   i18n.T("history <сервер>", "history <server>"),
+		Short: i18n.T("Журнал действий с сервером", "Log of actions on the server"),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -415,7 +423,7 @@ func serverHistoryCmd() *cobra.Command {
 			if jsonOut() {
 				return printJSON(cmd.OutOrStdout(), acts)
 			}
-			rows := [][]string{{"КОГДА", "ДЕЙСТВИЕ", "СТАТУС", "КТО", "ОШИБКА"}}
+			rows := [][]string{{i18n.T("КОГДА", "WHEN"), i18n.T("ДЕЙСТВИЕ", "ACTION"), i18n.T("СТАТУС", "STATUS"), i18n.T("КТО", "WHO"), i18n.T("ОШИБКА", "ERROR")}}
 			for _, a := range acts {
 				rows = append(rows, []string{a.CreatedAt.Local().Format("02.01 15:04:05"), a.Kind, a.Status, orDash(deref(a.UserEmail)), deref(a.Error)})
 			}
@@ -427,11 +435,13 @@ func serverHistoryCmd() *cobra.Command {
 
 func serverAuthorizeCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "authorize <сервер>",
-		Short: "Добавить SSH-ключ CLI на уже созданный сервер",
-		Long: `Дописывает SSH-ключ CLI в /root/.ssh/authorized_keys на запущенном сервере
+		Use:   i18n.T("authorize <сервер>", "authorize <server>"),
+		Short: i18n.T("Добавить SSH-ключ CLI на уже созданный сервер", "Add the CLI's SSH key to an existing server"),
+		Long: i18n.T(`Дописывает SSH-ключ CLI в /root/.ssh/authorized_keys на запущенном сервере
 через гостевой агент: пароль и SSH для этого не нужны. Полезно для серверов,
-созданных в панели или до первого «exodus login».`,
+созданных в панели или до первого «exodus login».`, `Appends the CLI's SSH key to /root/.ssh/authorized_keys on a running server
+through the guest agent: no password or SSH is needed. Useful for servers
+created in the panel or before the first "exodus login".`),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := session(cmd)
@@ -446,7 +456,7 @@ func serverAuthorizeCmd() *cobra.Command {
 			if err := s.Authorize(ctx, srv); err != nil {
 				return err
 			}
-			info("Ключ CLI добавлен на %s. Подключиться: exodus ssh %s", srv.Name, srv.Name)
+			info(i18n.T("Ключ CLI добавлен на %s. Подключиться: exodus ssh %s", "The CLI key was added to %s. Connect: exodus ssh %s"), srv.Name, srv.Name)
 			return nil
 		},
 	}
@@ -456,7 +466,7 @@ func serverAuthorizeCmd() *cobra.Command {
 func parsePort(s string) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 1 || n > 65535 {
-		return 0, fmt.Errorf("порт %q: нужно число от 1 до 65535", s)
+		return 0, fmt.Errorf(i18n.T("порт %q: нужно число от 1 до 65535", "port %q: a number from 1 to 65535 is needed"), s)
 	}
 	return n, nil
 }

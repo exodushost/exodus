@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/exodushost/exodus/internal/i18n"
 )
 
 // DefaultEndpoint is the production API.
@@ -134,6 +136,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		// Required by the API's CSRF guard on unauthenticated POSTs (login).
 		req.Header.Set("X-Exodus-Client", "exodus-cli")
 		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Accept-Language", i18n.Tag())
 		if c.userAgent != "" {
 			req.Header.Set("User-Agent", c.userAgent)
 		}
@@ -149,7 +152,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 				}
 				continue
 			}
-			return fmt.Errorf("нет связи с %s: %w", c.endpoint, err)
+			return fmt.Errorf(i18n.T("нет связи с %s: %w", "cannot reach %s: %w"), c.endpoint, err)
 		}
 		data, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
@@ -180,7 +183,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 				apiErr.Code, apiErr.Message = envelope.Error.Code, envelope.Error.Message
 			}
 			if apiErr.Status == http.StatusUnauthorized && apiErr.Message == "" {
-				apiErr.Message = "токен не принят: он удалён или неверен"
+				apiErr.Message = i18n.T("токен не принят: он удалён или неверен", "the token was rejected: it was deleted or is wrong")
 			}
 			return apiErr
 		}

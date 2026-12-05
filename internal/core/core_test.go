@@ -6,8 +6,12 @@ import (
 	"testing"
 
 	"github.com/exodushost/exodus/internal/api"
+	"github.com/exodushost/exodus/internal/i18n"
 	"github.com/exodushost/exodus/internal/testapi"
 )
+
+// The assertions below quote the Russian texts.
+func init() { i18n.Use("ru") }
 
 func TestPickServer(t *testing.T) {
 	all := []api.Server{
@@ -67,6 +71,15 @@ func TestLabels(t *testing.T) {
 	}
 	if Traffic(1_200_000_000_000) != "1.2 ТБ" || Traffic(340_000_000_000) != "340 ГБ" || Traffic(2e12) != "2 ТБ" {
 		t.Errorf("Traffic: %s %s %s", Traffic(1_200_000_000_000), Traffic(340_000_000_000), Traffic(2e12))
+	}
+
+	i18n.Use("en")
+	defer i18n.Use("ru")
+	if CPULabel(1, true) != "1 core" || CPULabel(12, true) != "12 cores" || PortSpeed(10000) != "10 Gbit/s" || Traffic(2e12) != "2 TB" {
+		t.Errorf("English labels: %s, %s, %s, %s", CPULabel(1, true), CPULabel(12, true), PortSpeed(10000), Traffic(2e12))
+	}
+	if !strings.Contains(ErrNotLoggedIn.Error(), "not logged in") {
+		t.Errorf("a package-level error must follow the language, got %v", ErrNotLoggedIn)
 	}
 }
 
